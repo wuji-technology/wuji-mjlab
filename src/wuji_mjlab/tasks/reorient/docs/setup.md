@@ -7,16 +7,16 @@
 | Resource | Download | Bundle directory |
 |---|---|---|
 | Cube models, print files and textures | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `reorient/hardware/` |
-| Wuji Hand 1 mounting jig | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `hardware/hand1/` |
-| Wuji Hand 2 mounting jig | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `hardware/hand2/` |
+| WUJI Hand 1 mounting jig | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `hardware/hand1/` |
+| WUJI Hand 2 mounting jig | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `hardware/hand2/` |
 
-The existing hardware walkthrough describes the Wuji Hand 1 reference rig. Checkpoint Release links are maintained in [Deploy](deploy.md).
+The existing hardware walkthrough describes the WUJI Hand 1 reference rig. Checkpoint Release links are maintained in [Deploy](deploy.md).
 
 <p align="center">
   <img src="assets/deploy.gif" width="80%" alt="Cube reorientation reference rig" />
 </p>
 
-The shared jigs are under `hardware/hand1/` and `hardware/hand2/` at the bundle root. The Hand 2 jig is shared by Reorient and PenSpin. Use the matching drawings and base for Wuji Hand 2; the detailed dimensions below describe the Wuji Hand 1 reference rig.
+The shared jigs are under `hardware/hand1/` and `hardware/hand2/` at the bundle root. The Hand 2 jig is shared by Reorient and PenSpin. Use the matching drawings and base for WUJI Hand 2; the detailed dimensions below describe the WUJI Hand 1 reference rig.
 
 ## 1. Bill of materials
 
@@ -60,8 +60,8 @@ section 5 geometry checks pass.
   workflow and the exact dimension convention.
   (The 24 cube-face ArUco tiles are *not* stickers — they are baked into
   the shipped Bambu Lab `.3mf` via dual-material printing; see section 3.1.)
-- **Wuji Hand right-hand**. Contact Wuji Technology directly;
-  `wujihandpy==1.5.1` expects the Wuji Hand firmware revision matching
+- **WUJI Hand right-hand**. Contact Wuji Technology directly;
+  `wujihandpy==1.5.1` expects the WUJI Hand firmware revision matching
   `wuji_reorient_deploy/drivers/hand1.py`. The host connects via a single USB cable (the hand
   exposes a USB CDC interface on STMicroelectronics vendor ID 0483).
 - **Hand mounting jig** — 3D-printed PLA base bolted to an aluminum
@@ -74,7 +74,7 @@ section 5 geometry checks pass.
 - **Computer**: Ubuntu 22.04 x86_64, NVIDIA sm_80+ GPU (Ampere+), CUDA
   12.8, at least 2 free USB ports (one for the camera, one for the Hand).
 
-> All Wuji-fabricated parts (cube, jig) are open source under Apache 2.0;
+> All WUJI-fabricated parts (cube, jig) are open source under Apache 2.0;
 > commercial alternatives work as long as cube edge = 54 mm and tag sizes
 > match [`deploy/reorient/config/cube_tags.json`](../../../../../deploy/reorient/config/cube_tags.json).
 
@@ -186,7 +186,7 @@ Troubleshooting:
 [`pixi.toml`](../../../../../pixi.toml) `[feature.reorient-deploy.pypi-dependencies]`):
 `opencv-contrib-python>=4.13` (ArUco + IPPE), `pupil-apriltags>=1.0`
 (wrist tag), `pyzmq>=27.0` (cube/goal pub-sub), `glfw>=2.10` (passive
-MuJoCo viewer), `wujihandpy==1.5.1` (Wuji Hand driver), `pyyaml>=6.0`.
+MuJoCo viewer), `wujihandpy==1.5.1` (WUJI Hand driver), `pyyaml>=6.0`.
 Smoke-test:
 
 ```bash
@@ -417,12 +417,12 @@ cd ..
 
 ### 5.1 Hand mounting
 
-The Wuji Hand sits on a 3D-printed jig bolted to an aluminum honeycomb
+The WUJI Hand sits on a 3D-printed jig bolted to an aluminum honeycomb
 breadboard. The jig exposes the wrist AprilTag to the camera and gives
 the cube ~20 cm of clear space above the palm. Route the Hand's USB cable
 behind the wrist, out of the camera's field of view.
 
-![Hand on jig, side view — assembled Wuji Hand on the 3D-printed jig with the wrist AprilTag mounted on top](images/hand-jig-side.jpg)
+![Hand on jig, side view — assembled WUJI Hand on the 3D-printed jig with the wrist AprilTag mounted on top](images/hand-jig-side.jpg)
 
 **Bill of materials**:
 
@@ -449,9 +449,9 @@ no custom machining is needed on the breadboard itself.
    grid on the breadboard.
 3. Bolt the base down with four M6 socket-head screws through the
    counterbores into the breadboard.
-4. The assembled stack is about 147 mm tall and tilts the Wuji Hand
+4. The assembled stack is about 147 mm tall and tilts the WUJI Hand
    back by 10° so the wrist tag faces the camera at rest.
-5. Strap the Wuji Hand into the cradle; route the Hand's USB cable
+5. Strap the WUJI Hand into the cradle; route the Hand's USB cable
    behind the wrist out of camera view.
 
 **Dimensioned reference.** The release attachment's

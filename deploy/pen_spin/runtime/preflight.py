@@ -93,7 +93,7 @@ def check_hand(hand) -> list[Check]:
     finite = bool(np.isfinite(lo).all() and np.isfinite(hi).all())
     ordered = bool((hi > lo).all())
     detail = f"shape {lo.shape} finite={finite} ordered={ordered}"
-    kind = "real Wuji Hand 2" if getattr(hand, "is_real", False) else "stub (--no-hardware)"
+    kind = "real WUJI Hand 2" if getattr(hand, "is_real", False) else "stub (--no-hardware)"
     return [Check("hand.driver", True, kind, fatal=False),
             Check("hand.limits", shape_ok and finite and ordered, detail)]
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Wuji-specific extension of mjlab's on-policy runner."""
+"""WUJI-specific extension of mjlab's on-policy runner."""
 
 from __future__ import annotations
 

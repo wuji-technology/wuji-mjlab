@@ -31,7 +31,7 @@ src/wuji_mjlab/tasks/pen_spin/data/checkpoints/<group>/
 
 ## 硬件与环境
 
-准备 Wuji Hand 2、250 mm 标签笔、腕部 AprilTag、Hikrobot 相机和厂商 MVS SDK。标签笔对应 178 mm 裸露笔杆、14.9 mm 杆直径。部署环境独立安装：
+准备 WUJI Hand 2、250 mm 标签笔、腕部 AprilTag、Hikrobot 相机和厂商 MVS SDK。标签笔对应 178 mm 裸露笔杆、14.9 mm 杆直径。部署环境独立安装：
 
 ```bash
 pixi install -e pen-spin-deploy

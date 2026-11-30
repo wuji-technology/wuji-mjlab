@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Interactive Wuji Hand 2 cage-boundary check at the reorient home pose."""
+"""Interactive WUJI Hand 2 cage-boundary check at the reorient home pose."""
 
 from __future__ import annotations
 

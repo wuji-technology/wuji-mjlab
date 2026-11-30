@@ -29,14 +29,14 @@ wuji-mjlab 是一个三层栈。本仓库持有任务与部署桥，mjlab 提供
 
 reorient 任务是手掌朝下的灵巧手对握持 cube 做完整 SO(3) 手内翻转。策略接收手掌 tag 坐标系下的目标姿态，把 cube 原地旋转到姿态与目标匹配并保持一个 hold 窗口，且全程不掉落。
 
-任务设计——MDP terms、reward shaping 与域随机化——放在任务包里，与机器人 binding 分离。这个拆分让任务可复用，也让 Wuji Hand binding 保持精简。
+任务设计——MDP terms、reward shaping 与域随机化——放在任务包里，与机器人 binding 分离。这个拆分让任务可复用，也让 WUJI Hand binding 保持精简。
 
 | 模块 | 作用 |
 |---|---|
 | `reorient_env_cfg.py` | 精简的装配器，暴露 `make_reorient_env_cfg()` |
 | `reorient_terms.py` | event、termination、reward、DR 构造器——任务设计位于此处 |
 | `reorient_constants.py` | 任务级公共常量（初始位姿、tag-in-palm 变换） |
-| `config/wuji_hand/` | 机器人 binding，把任务设计接入 20 自由度 Wuji Hand |
+| `config/wuji_hand/` | 机器人 binding，把任务设计接入 20 自由度 WUJI Hand |
 | `mdp/` | reorient 任务特有的观测、命令、动作 |
 | `tooling/` | 可 import、无副作用的评测与 ONNX 导出核心 |
 

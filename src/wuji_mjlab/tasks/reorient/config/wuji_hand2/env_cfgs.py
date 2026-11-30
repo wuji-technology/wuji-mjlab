@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Wuji Hand 2 Reorient environment configurations."""
+"""WUJI Hand 2 Reorient environment configurations."""
 
 from functools import partial
 
@@ -52,7 +52,7 @@ def wuji_hand2_reorient_env_cfg(
   play: bool = False,
   num_envs: int = 8192,
 ) -> ManagerBasedRlEnvCfg:
-  """Create the Wuji Hand 2 Reorient task configuration.
+  """Create the WUJI Hand 2 Reorient task configuration.
 
   Args:
     hand_side: Only ``"right"`` exists in the MJCF."""

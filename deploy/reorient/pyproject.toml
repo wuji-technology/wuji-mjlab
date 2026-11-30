@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "wuji-reorient-deploy"
 version = "0.1.0"
-description = "Real-robot cube-reorientation deploy library for the Wuji Hand (gen1 + gen2)."
+description = "Real-robot cube-reorientation deploy library for the WUJI Hand (gen1 + gen2)."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"

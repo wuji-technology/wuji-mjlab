@@ -105,7 +105,7 @@ _GEN2_DEFAULT_JOINT_POS = np.array([
   1.2, 0.2, 0.8, 0.4,
 ], dtype=np.float64)
 
-# Per-joint position-actuator gains applied by the Wuji Hand 2 reorient task layer,
+# Per-joint position-actuator gains applied by the WUJI Hand 2 reorient task layer,
 # in the same finger-major order as everything else here.
 _GEN2_SIM_KP = np.array([
   1.354985, 2.198821, 0.886467, 0.654026,
@@ -125,7 +125,7 @@ _GEN2_SIM_KD = np.array([
 
 
 
-# Palm-up root pose of the Wuji Hand 2 palm in the world frame.
+# Palm-up root pose of the WUJI Hand 2 palm in the world frame.
 _GEN2_ROOT_POS = np.array(
   [-0.0284999, 0.00300004, 0.500250158], dtype=np.float64
 )

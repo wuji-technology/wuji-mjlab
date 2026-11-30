@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Hand driver facade over ``wuji_sdk`` for Wuji Hand 2.
+"""Hand driver facade over ``wuji_sdk`` for WUJI Hand 2.
 
 The adapter exposes one stable 20-joint surface to the runtime. The method
 names below are the SDK-facing contract:
@@ -65,7 +65,7 @@ class _ControllerContext:
 
 
 class Hand2Compat:
-    """Wuji Hand 2 over wuji_sdk — the only supported hand."""
+    """WUJI Hand 2 over wuji_sdk — the only supported hand."""
 
     def __init__(
         self,
@@ -97,7 +97,7 @@ class Hand2Compat:
             devs = self._mgr.scan()
             if len(devs) == 0:
                 raise RuntimeError(
-                    "no Wuji hand found on the bus (USB/UDP) — is the hand "
+                    "no WUJI hand found on the bus (USB/UDP) — is the hand "
                     "powered on and on this host's network/USB?"
                 )
             if len(devs) > 1:

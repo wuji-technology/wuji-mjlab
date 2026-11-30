@@ -247,14 +247,14 @@ HAND2_REORIENT_CAPSULES = {
 
 
 def apply_hand2_reorient_actuator_gains(spec: mujoco.MjSpec) -> mujoco.MjSpec:
-  """Apply the Wuji Hand 2 gains measured for the reorient task."""
+  """Apply the WUJI Hand 2 gains measured for the reorient task."""
   actuators = {actuator.name: actuator for actuator in spec.actuators}
   for joint_name, (kp, kv) in HAND2_REORIENT_ACTUATOR_GAINS.items():
     actuator_name = f"{joint_name}_actuator"
     try:
       actuator = actuators[actuator_name]
     except KeyError as exc:
-      raise ValueError(f"missing Wuji Hand 2 actuator {actuator_name!r}") from exc
+      raise ValueError(f"missing WUJI Hand 2 actuator {actuator_name!r}") from exc
     actuator.set_to_position(kp=kp, kv=kv)
   return spec
 
@@ -267,7 +267,7 @@ def apply_hand2_reorient_force_limits(spec: mujoco.MjSpec) -> mujoco.MjSpec:
     try:
       actuator = actuators[actuator_name]
     except KeyError as exc:
-      raise ValueError(f"missing Wuji Hand 2 actuator {actuator_name!r}") from exc
+      raise ValueError(f"missing WUJI Hand 2 actuator {actuator_name!r}") from exc
     actuator.forcerange = [-limit, limit]
     actuator.forcelimited = mujoco.mjtLimited.mjLIMITED_TRUE
     joint = spec.joint(joint_name)

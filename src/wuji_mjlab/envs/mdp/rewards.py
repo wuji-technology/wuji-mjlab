@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Reward terms shared by the Wuji hand tasks."""
+"""Reward terms shared by the WUJI hand tasks."""
 
 from __future__ import annotations
 

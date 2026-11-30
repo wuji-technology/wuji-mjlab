@@ -320,7 +320,7 @@ def build_reorient_events(
 
   Args:
     geom_size_dr_geoms: Pass ``None`` for mesh collision geoms; ``randomize_geom_size_uniform`` only supports primitives.
-    robot_tilt_pivot_in_root: Root-frame mount location for Wuji Hand 2's world-axis pitch; its palm root maps local Y to world Z."""
+    robot_tilt_pivot_in_root: Root-frame mount location for WUJI Hand 2's world-axis pitch; its palm root maps local Y to world Z."""
   robot_pose = EventTermCfg(
     func=mdp.reset_root_state_uniform,
     mode="reset",

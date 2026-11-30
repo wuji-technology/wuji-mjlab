@@ -9,19 +9,19 @@
 [![CUDA](https://img.shields.io/badge/CUDA-12.8-76B900?logo=nvidia&logoColor=white)](https://developer.nvidia.com/cuda-toolkit)
 [![GitHub Stars](https://img.shields.io/github/stars/wuji-technology/wuji-mjlab?style=social&label=Stars)](https://github.com/wuji-technology/wuji-mjlab/stargazers)
 
-> Wuji Hand 灵巧操作：基于 mjlab 和 PPO，支持 Wuji Hand 1、Wuji Hand 2 的方块手内翻转，以及 Wuji Hand 2 的参考动作跟踪转笔，并提供真机闭环部署。
+> WUJI Hand 灵巧操作：基于 mjlab 和 PPO，支持 WUJI Hand 1、WUJI Hand 2 的方块手内翻转，以及 WUJI Hand 2 的参考动作跟踪转笔，并提供真机闭环部署。
 
 ## 视频展示
 
 <table width="100%">
   <tr>
-    <td width="32%" valign="top"><a href="src/wuji_mjlab/tasks/reorient/docs/assets/sim_labeled.gif"><img src="src/wuji_mjlab/tasks/reorient/docs/assets/sim_labeled.gif" width="100%" align="top" alt="Wuji Hand 1 转方块仿真" /></a><br /><a href="src/wuji_mjlab/tasks/reorient/docs/assets/real_labeled.gif"><img src="src/wuji_mjlab/tasks/reorient/docs/assets/real_labeled.gif" width="100%" align="top" alt="Wuji Hand 1 转方块真机" /></a></td>
-    <td width="32%" valign="top"><a href="src/wuji_mjlab/tasks/reorient/docs/assets/sim_hand2_labeled.gif"><img src="src/wuji_mjlab/tasks/reorient/docs/assets/sim_hand2_labeled.gif" width="100%" align="top" alt="Wuji Hand 2 转方块仿真" /></a><br /><a href="src/wuji_mjlab/tasks/reorient/docs/assets/real_hand2_labeled.gif"><img src="src/wuji_mjlab/tasks/reorient/docs/assets/real_hand2_labeled.gif" width="100%" align="top" alt="Wuji Hand 2 转方块真机" /></a></td>
-    <td width="36%" valign="top"><a href="src/wuji_mjlab/tasks/pen_spin/docs/assets/clip3_labeled.gif"><img src="src/wuji_mjlab/tasks/pen_spin/docs/assets/clip3_labeled.gif" width="100%" align="top" alt="Wuji Hand 2 第 3 组转笔仿真与真机 · 1X Speed" /></a></td>
+    <td width="32%" valign="top"><a href="src/wuji_mjlab/tasks/reorient/docs/assets/sim_labeled.gif"><img src="src/wuji_mjlab/tasks/reorient/docs/assets/sim_labeled.gif" width="100%" align="top" alt="WUJI Hand 1 转方块仿真" /></a><br /><a href="src/wuji_mjlab/tasks/reorient/docs/assets/real_labeled.gif"><img src="src/wuji_mjlab/tasks/reorient/docs/assets/real_labeled.gif" width="100%" align="top" alt="WUJI Hand 1 转方块真机" /></a></td>
+    <td width="32%" valign="top"><a href="src/wuji_mjlab/tasks/reorient/docs/assets/sim_hand2_labeled.gif"><img src="src/wuji_mjlab/tasks/reorient/docs/assets/sim_hand2_labeled.gif" width="100%" align="top" alt="WUJI Hand 2 转方块仿真" /></a><br /><a href="src/wuji_mjlab/tasks/reorient/docs/assets/real_hand2_labeled.gif"><img src="src/wuji_mjlab/tasks/reorient/docs/assets/real_hand2_labeled.gif" width="100%" align="top" alt="WUJI Hand 2 转方块真机" /></a></td>
+    <td width="36%" valign="top"><a href="src/wuji_mjlab/tasks/pen_spin/docs/assets/clip3_labeled.gif"><img src="src/wuji_mjlab/tasks/pen_spin/docs/assets/clip3_labeled.gif" width="100%" align="top" alt="WUJI Hand 2 第 3 组转笔仿真与真机 · 1X Speed" /></a></td>
   </tr>
 </table>
 
-左列：**Wuji Hand 1 转方块**。中列：**Wuji Hand 2 转方块**。两列均为**上方仿真、下方真机**。右列：**Wuji Hand 2 第 3 组转笔**。五段视频均以 **1X Speed** 独立循环播放；点击各自画面可放大。
+左列：**WUJI Hand 1 转方块**。中列：**WUJI Hand 2 转方块**。两列均为**上方仿真、下方真机**。右列：**WUJI Hand 2 第 3 组转笔**。五段视频均以 **1X Speed** 独立循环播放；点击各自画面可放大。
 
 ## 环境要求
 
@@ -47,17 +47,17 @@ pixi install
 pixi run list-envs
 ```
 
-`pixi install` 创建训练与回放共用的 `default` 环境。Wuji Hand 1 和 Hand 2 的模型都从 `src/wuji_mjlab/assets/robots/wuji-description` 子模块读取；已有的克隆用 `git submodule update --init` 拉取。安装后，从下方任务入口继续准备数据和启动训练；各任务的部署环境安装方法见对应任务文档。
+`pixi install` 创建训练与回放共用的 `default` 环境。WUJI Hand 1 和 Hand 2 的模型都从 `src/wuji_mjlab/assets/robots/wuji-description` 子模块读取；已有的克隆用 `git submodule update --init` 拉取。安装后，从下方任务入口继续准备数据和启动训练；各任务的部署环境安装方法见对应任务文档。
 
 ## 任务
 
-[v2026.10.22 发布页](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.10.22) · [下载合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip)（含共享工装、Wuji Hand 1 和 Wuji Hand 2 转方块模型与方块文件，以及转笔硬件、40 段轨迹、5 份 recipe 和 5 组配套模型）。
+[v2026.10.22 发布页](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.10.22) · [下载合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip)（含共享工装、WUJI Hand 1 和 WUJI Hand 2 转方块模型与方块文件，以及转笔硬件、40 段轨迹、5 份 recipe 和 5 组配套模型）。
 
 下表路径均相对于解压后的 `wuji-mjlab-v2026.10.22-assets/` 目录。硬件搭建、训练与部署说明统一放在本仓库。
 
 | 资源包路径 | 内容 |
 |---|---|
-| `hardware/hand1/`、`hardware/hand2/` | Wuji Hand 1 和 Wuji Hand 2 工装；Wuji Hand 2 工装供转方块与转笔共用 |
+| `hardware/hand1/`、`hardware/hand2/` | WUJI Hand 1 和 WUJI Hand 2 工装；WUJI Hand 2 工装供转方块与转笔共用 |
 | `reorient/checkpoints/`、`pen_spin/checkpoints/` | 按手型或动作分组的 `model.pt`、`policy.onnx`、`config.json` |
 | `reorient/hardware/` | 方块 STEP、3MF、OBJ、MTL、PNG |
 | `pen_spin/hardware/` | 笔的 STEP、3MF；`tags/` 存放标签素材 |
@@ -65,8 +65,8 @@ pixi run list-envs
 
 | 任务 | 支持手型 | 硬件搭建 | 训练 | 部署 |
 |---|---|---|---|---|
-| [方块翻转](src/wuji_mjlab/tasks/reorient/README_zh.md) | Wuji Hand 1 / Wuji Hand 2 · 右手 | [硬件搭建](src/wuji_mjlab/tasks/reorient/docs/setup_zh.md) | [训练](src/wuji_mjlab/tasks/reorient/docs/train_zh.md) | [部署](src/wuji_mjlab/tasks/reorient/docs/deploy_zh.md) |
-| [转笔](src/wuji_mjlab/tasks/pen_spin/README_zh.md) | Wuji Hand 2 · 右手 | [硬件搭建](src/wuji_mjlab/tasks/pen_spin/docs/setup_zh.md) | [训练](src/wuji_mjlab/tasks/pen_spin/docs/train_zh.md) | [部署](src/wuji_mjlab/tasks/pen_spin/docs/deploy_zh.md) |
+| [方块翻转](src/wuji_mjlab/tasks/reorient/README_zh.md) | WUJI Hand 1 / WUJI Hand 2 · 右手 | [硬件搭建](src/wuji_mjlab/tasks/reorient/docs/setup_zh.md) | [训练](src/wuji_mjlab/tasks/reorient/docs/train_zh.md) | [部署](src/wuji_mjlab/tasks/reorient/docs/deploy_zh.md) |
+| [转笔](src/wuji_mjlab/tasks/pen_spin/README_zh.md) | WUJI Hand 2 · 右手 | [硬件搭建](src/wuji_mjlab/tasks/pen_spin/docs/setup_zh.md) | [训练](src/wuji_mjlab/tasks/pen_spin/docs/train_zh.md) | [部署](src/wuji_mjlab/tasks/pen_spin/docs/deploy_zh.md) |
 
 ## 贡献者
 
@@ -86,7 +86,7 @@ pixi run list-envs
 
 ```bibtex
 @software{wuji2026mjlab,
-  title={Wuji-MJLab: RL Training for Wuji Hand Dexterous Manipulation},
+  title={WUJI-MJLab: RL Training for WUJI Hand Dexterous Manipulation},
   author={{Wuji Technology}},
   year={2026},
   url={https://github.com/wuji-technology/wuji-mjlab}

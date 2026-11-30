@@ -2,7 +2,7 @@
 # Copyright 2026 Wuji Technology Co., Ltd.
 """Hand output: the driver facade plus the joint-limit clamp.
 
-Two implementations behind one surface — the real Wuji Hand 2 over wuji_sdk, and a
+Two implementations behind one surface — the real WUJI Hand 2 over wuji_sdk, and a
 perfect-actuator stub for ``--no-hardware`` whose reported position echoes the
 last commanded target (so a sim run's finite-diff velocity reflects exactly what
 the policy asked for). The stub lives here, next to the thing it stands in for,
@@ -134,7 +134,7 @@ def connect_real(*, serial_number: str | None,
                  kp_overrides: dict | None = None,
                  kd_overrides: dict | None = None,
                  effort_overrides: dict | None = None):
-    """Open the Wuji Hand 2. Raises on any failure — there is no fallback driver.
+    """Open the WUJI Hand 2. Raises on any failure — there is no fallback driver.
 
     ``interp_s`` is passed explicitly rather than left to the adapter's default:
     it is the servo ramp window and must be exactly one control period, so the

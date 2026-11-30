@@ -1,9 +1,9 @@
 ---
 title: Sim-to-real Deployment
-description: Run the trained reorient policy on the physical Wuji Hand — software pipeline, pose-estimation tuning, closed-loop control, and the end-to-end smoke test.
+description: Run the trained reorient policy on the physical WUJI Hand — software pipeline, pose-estimation tuning, closed-loop control, and the end-to-end smoke test.
 ---
 
-The deploy bridge runs the exported ONNX policy on a real Wuji Hand. A vision module reads the camera directly through the MVS SDK, tracks an ArUco-tagged cube anchored to a wrist AprilTag world frame, and publishes the pose over ZMQ. The `play_real` process subscribes to that pose, runs ONNX inference, and closes the loop by sending commands to the hand driver.
+The deploy bridge runs the exported ONNX policy on a real WUJI Hand. A vision module reads the camera directly through the MVS SDK, tracks an ArUco-tagged cube anchored to a wrist AprilTag world frame, and publishes the pose over ZMQ. The `play_real` process subscribes to that pose, runs ONNX inference, and closes the loop by sending commands to the hand driver.
 
 This page assumes the rig is already built and calibrated. If not, start with [Hardware Setup](../hardware).
 
@@ -33,7 +33,7 @@ The ONNX policy loads through a loader that reads the sidecar JSON for control-m
 
 ## Run the Closed Loop
 
-After the hardware setup is complete, run each command in its own terminal, in order. `home` homes the hand and holds the default pose until Ctrl+C; exit it before starting `play-real`, which homes the hand again itself. `vision` and `play-real` both stay running, so they can't share a terminal. `home`, `play-real` and `render` default to Wuji Hand 2; for Wuji Hand 1, add `--gen 1` after `--hand right`.
+After the hardware setup is complete, run each command in its own terminal, in order. `home` homes the hand and holds the default pose until Ctrl+C; exit it before starting `play-real`, which homes the hand again itself. `vision` and `play-real` both stay running, so they can't share a terminal. `home`, `play-real` and `render` default to WUJI Hand 2; for WUJI Hand 1, add `--gen 1` after `--hand right`.
 
 ```bash
 # Terminal 1 — home and hold; Ctrl+C before starting play-real
@@ -70,7 +70,7 @@ Tuning by symptom:
 
 ## End-to-End Smoke Test
 
-Walk these five checkpoints in order. If any fails, jump back to the indicated setup section before continuing. For Wuji Hand 1, add `--gen 1` to the `home`, `render` and `play-real` commands.
+Walk these five checkpoints in order. If any fails, jump back to the indicated setup section before continuing. For WUJI Hand 1, add `--gen 1` to the `home`, `render` and `play-real` commands.
 
 ### Step 1 — Home the Hand
 

@@ -7,10 +7,10 @@
 | 资源 | 下载链接 | 包内位置 |
 |---|---|---|
 | 方块模型、打印文件与纹理 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `reorient/hardware/` |
-| Wuji Hand 1 治具 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `hardware/hand1/` |
-| Wuji Hand 2 治具 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `hardware/hand2/` |
+| WUJI Hand 1 治具 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `hardware/hand1/` |
+| WUJI Hand 2 治具 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `hardware/hand2/` |
 
-以下详细搭建参数基于 Wuji Hand 1 参考装置。共享工装位于资源包根目录，Wuji Hand 1 和 Wuji Hand 2 治具分别位于 `hardware/hand1/` 和 `hardware/hand2/`，其中Wuji Hand 2 工装供转方块和转笔共用；Wuji Hand 2 请使用自己的装配图和底座，不要套用下文的 Wuji Hand 1 尺寸。策略下载见[部署文档](deploy_zh.md)。
+以下详细搭建参数基于 WUJI Hand 1 参考装置。共享工装位于资源包根目录，WUJI Hand 1 和 WUJI Hand 2 治具分别位于 `hardware/hand1/` 和 `hardware/hand2/`，其中WUJI Hand 2 工装供转方块和转笔共用；WUJI Hand 2 请使用自己的装配图和底座，不要套用下文的 WUJI Hand 1 尺寸。策略下载见[部署文档](deploy_zh.md)。
 
 <p align="center">
   <img src="assets/deploy.gif" width="80%" alt="方块翻转参考装置" />
@@ -26,12 +26,12 @@
 - **工业镜头**：Hikrobot **MVL-MF0824M-5MPE**，8 mm 定焦、F2.4、2/3 英寸靶面、C 接口、500 万像素。替代镜头应具有相同靶面和接口、8 mm 焦距，以及 F2.4 或更大的光圈。
 - **相机支架或三脚架**：将相机固定在掌心上方约 350 mm，标定和运行期间保持位置不变。使用 1/4 英寸 20 牙标准三脚架接口或合适的固定支架，垂直行程至少 400 mm。支架不应因 USB 线缆拉力弯曲，应抑制振动；优先使用固定高度的夹持结构。
 - **腕部 AprilTag**：AprilTag36h11，ID 0，检测尺寸 **50.4 mm**。该尺寸对应观测脚本中的 `WORLD_TAG_SIZE = 0.0504`，不能通过 YAML 修改。采用哑光材料，打印后用卡尺检查尺寸；打印缩放误差会直接影响位姿估计。尺寸定义和制作步骤见第 4 节。方块表面的 24 个 ArUco 图案由 `.3mf` 中的双色打印设计形成，见第 3.1 节。
-- **Wuji Hand 右手**：向 Wuji Technology 获取。`wujihandpy==1.5.1` 对应 Wuji Hand 1 驱动 `wuji_reorient_deploy/drivers/hand1.py` 所需的固件版本。通过 USB 连接，设备提供 USB CDC 接口，STMicroelectronics 厂商 ID 为 `0483`。
+- **WUJI Hand 右手**：向 Wuji Technology 获取。`wujihandpy==1.5.1` 对应 WUJI Hand 1 驱动 `wuji_reorient_deploy/drivers/hand1.py` 所需的固件版本。通过 USB 连接，设备提供 USB CDC 接口，STMicroelectronics 厂商 ID 为 `0483`。
 - **手部安装治具**：PLA 打印底座，通过螺栓固定在铝合金蜂窝板上。物料和装配见第 5.1 节，CAD 见[发布资源](https://github.com/wuji-technology/wuji-mjlab/releases)。
 - **标签方块**：边长 54 mm，六个面共 24 个 ArUco 标签，布局与 `cube_tags.json` 一致。制作见第 3 节，CAD 见[发布资源](https://github.com/wuji-technology/wuji-mjlab/releases)。
 - **电脑**：Ubuntu 22.04 x86_64、NVIDIA sm_80 及以上架构 GPU（Ampere 或更新）、CUDA 12.8，至少两个可用 USB 接口，分别连接相机和手。
 
-Wuji 提供的方块和治具设计按 Apache 2.0 开源。替代件应保持方块边长 54 mm，且标签尺寸与 [`cube_tags.json`](../../../../../deploy/reorient/config/cube_tags.json) 一致。
+WUJI 提供的方块和治具设计按 Apache 2.0 开源。替代件应保持方块边长 54 mm，且标签尺寸与 [`cube_tags.json`](../../../../../deploy/reorient/config/cube_tags.json) 一致。
 
 ## 2. 软件前置条件
 
@@ -137,7 +137,7 @@ gh release download v2026.10.22 --repo wuji-technology/wuji-mjlab --pattern 'wuj
 unzip wuji-mjlab-v2026.10.22-assets.zip
 ```
 
-解压后的 `reorient/hardware/` 提供方块文件；`hardware/hand1/` 和 `hardware/hand2/` 分别提供Wuji Hand 1 和 Wuji Hand 2 的治具。
+解压后的 `reorient/hardware/` 提供方块文件；`hardware/hand1/` 和 `hardware/hand2/` 分别提供WUJI Hand 1 和 WUJI Hand 2 的治具。
 
 方块边长 54 mm，每个面有 4 个约 13 mm 的 ArUco 标签，共 24 个，ID 为 0–23。打印前查看网格和标签布局：
 
@@ -251,11 +251,11 @@ cd ..
 
 ### 5.1 手部安装
 
-将打印治具固定在铝合金蜂窝板上，再安装 Wuji Hand。保证腕部 AprilTag 面向相机，掌心上方留出约 20 cm 的方块运动空间，USB 线从腕后走线，避开相机视野。
+将打印治具固定在铝合金蜂窝板上，再安装 WUJI Hand。保证腕部 AprilTag 面向相机，掌心上方留出约 20 cm 的方块运动空间，USB 线从腕后走线，避开相机视野。
 
 ![手部与打印治具的侧面装配图，腕部 AprilTag 位于上方](images/hand-jig-side.jpg)
 
-**Wuji Hand 1 参考物料**：
+**WUJI Hand 1 参考物料**：
 
 | 编号 | 规格 | 部件 | 数量 | 材料 | 表面处理 | 获取方式 |
 |---|---|---|---|---|---|---|
@@ -269,12 +269,12 @@ cd ..
 1. 使用支持 PLA 的 FDM 打印机打印 `base.3mf`，文件内附 Bambu 打印配置。
 2. 将底座放在蜂窝板上，腕部安装槽朝前。底座的 4 个 φ6.60 mm 通孔及 φ11 mm 沉孔对应板上的 M6 螺纹孔。
 3. 通过沉孔装入 4 颗 M6 螺钉，将底座固定到板上。
-4. Wuji Hand 1 参考装配高度约 147 mm，手向后倾斜 10°，使静止时的腕部标签朝向相机。
+4. WUJI Hand 1 参考装配高度约 147 mm，手向后倾斜 10°，使静止时的腕部标签朝向相机。
 5. 将手固定到安装槽，线缆从腕后引出。
 
-合并资源包的 `hardware/hand1/` 包含 `assembly.pdf`、`assembly.step` 和 `base.3mf`，分别用于查看尺寸、编辑完整 CAD 和打印底座。以下为原 Wuji Hand 1 图纸中的参考数值；Wuji Hand 2 使用合并包自己的 `hardware/hand2/assembly.pdf`。
+合并资源包的 `hardware/hand1/` 包含 `assembly.pdf`、`assembly.step` 和 `base.3mf`，分别用于查看尺寸、编辑完整 CAD 和打印底座。以下为原 WUJI Hand 1 图纸中的参考数值；WUJI Hand 2 使用合并包自己的 `hardware/hand2/assembly.pdf`。
 
-| 项目 | Wuji Hand 1 参考值 |
+| 项目 | WUJI Hand 1 参考值 |
 |---|---|
 | 装配高度（底座与蜂窝板） | 146.7 mm |
 | 手部后倾角 | 10.0° |

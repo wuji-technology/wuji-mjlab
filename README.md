@@ -9,19 +9,19 @@
 [![CUDA](https://img.shields.io/badge/CUDA-12.8-76B900?logo=nvidia&logoColor=white)](https://developer.nvidia.com/cuda-toolkit)
 [![GitHub Stars](https://img.shields.io/github/stars/wuji-technology/wuji-mjlab?style=social&label=Stars)](https://github.com/wuji-technology/wuji-mjlab/stargazers)
 
-> Dexterous manipulation with Wuji Hand: mjlab and PPO for in-hand cube reorientation on both hand generations and reference-tracking pen spinning on Wuji Hand 2, with closed-loop deployment on the physical hand.
+> Dexterous manipulation with WUJI Hand: mjlab and PPO for in-hand cube reorientation on both hand generations and reference-tracking pen spinning on WUJI Hand 2, with closed-loop deployment on the physical hand.
 
 ## Demos
 
 <table width="100%">
   <tr>
-    <td width="32%" valign="top"><a href="src/wuji_mjlab/tasks/reorient/docs/assets/sim_labeled.gif"><img src="src/wuji_mjlab/tasks/reorient/docs/assets/sim_labeled.gif" width="100%" align="top" alt="Wuji Hand 1 · Cube · SIM" /></a><br /><a href="src/wuji_mjlab/tasks/reorient/docs/assets/real_labeled.gif"><img src="src/wuji_mjlab/tasks/reorient/docs/assets/real_labeled.gif" width="100%" align="top" alt="Wuji Hand 1 · Cube · REAL" /></a></td>
-    <td width="32%" valign="top"><a href="src/wuji_mjlab/tasks/reorient/docs/assets/sim_hand2_labeled.gif"><img src="src/wuji_mjlab/tasks/reorient/docs/assets/sim_hand2_labeled.gif" width="100%" align="top" alt="Wuji Hand 2 · Cube · SIM" /></a><br /><a href="src/wuji_mjlab/tasks/reorient/docs/assets/real_hand2_labeled.gif"><img src="src/wuji_mjlab/tasks/reorient/docs/assets/real_hand2_labeled.gif" width="100%" align="top" alt="Wuji Hand 2 · Cube · REAL" /></a></td>
-    <td width="36%" valign="top"><a href="src/wuji_mjlab/tasks/pen_spin/docs/assets/clip3_labeled.gif"><img src="src/wuji_mjlab/tasks/pen_spin/docs/assets/clip3_labeled.gif" width="100%" align="top" alt="Wuji Hand 2 · PenSpin Group 3 · REAL · 1X Speed" /></a></td>
+    <td width="32%" valign="top"><a href="src/wuji_mjlab/tasks/reorient/docs/assets/sim_labeled.gif"><img src="src/wuji_mjlab/tasks/reorient/docs/assets/sim_labeled.gif" width="100%" align="top" alt="WUJI Hand 1 · Cube · SIM" /></a><br /><a href="src/wuji_mjlab/tasks/reorient/docs/assets/real_labeled.gif"><img src="src/wuji_mjlab/tasks/reorient/docs/assets/real_labeled.gif" width="100%" align="top" alt="WUJI Hand 1 · Cube · REAL" /></a></td>
+    <td width="32%" valign="top"><a href="src/wuji_mjlab/tasks/reorient/docs/assets/sim_hand2_labeled.gif"><img src="src/wuji_mjlab/tasks/reorient/docs/assets/sim_hand2_labeled.gif" width="100%" align="top" alt="WUJI Hand 2 · Cube · SIM" /></a><br /><a href="src/wuji_mjlab/tasks/reorient/docs/assets/real_hand2_labeled.gif"><img src="src/wuji_mjlab/tasks/reorient/docs/assets/real_hand2_labeled.gif" width="100%" align="top" alt="WUJI Hand 2 · Cube · REAL" /></a></td>
+    <td width="36%" valign="top"><a href="src/wuji_mjlab/tasks/pen_spin/docs/assets/clip3_labeled.gif"><img src="src/wuji_mjlab/tasks/pen_spin/docs/assets/clip3_labeled.gif" width="100%" align="top" alt="WUJI Hand 2 · PenSpin Group 3 · REAL · 1X Speed" /></a></td>
   </tr>
 </table>
 
-Left: **Wuji Hand 1 · Cube**. Middle: **Wuji Hand 2 · Cube**. Both columns show **SIM above REAL**. Right: **Wuji Hand 2 · PenSpin Group 3**. All five clips loop independently at **1X Speed**. Click a clip to enlarge it.
+Left: **WUJI Hand 1 · Cube**. Middle: **WUJI Hand 2 · Cube**. Both columns show **SIM above REAL**. Right: **WUJI Hand 2 · PenSpin Group 3**. All five clips loop independently at **1X Speed**. Click a clip to enlarge it.
 
 ## Requirements
 
@@ -47,7 +47,7 @@ pixi install
 pixi run list-envs
 ```
 
-`pixi install` creates the `default` environment for training and playback. The Wuji Hand 1 and Hand 2 models are read from the `src/wuji_mjlab/assets/robots/wuji-description` submodule; in an existing clone, fetch it with `git submodule update --init`. Continue with a task guide below to prepare data and start training; each guide links to its deployment environment setup.
+`pixi install` creates the `default` environment for training and playback. The WUJI Hand 1 and Hand 2 models are read from the `src/wuji_mjlab/assets/robots/wuji-description` submodule; in an existing clone, fetch it with `git submodule update --init`. Continue with a task guide below to prepare data and start training; each guide links to its deployment environment setup.
 
 ## Tasks
 
@@ -65,8 +65,8 @@ Paths below are relative to the extracted `wuji-mjlab-v2026.10.22-assets/` direc
 
 | Task | Supported hand | Setup | Train | Deploy |
 |---|---|---|---|---|
-| [Cube Reorient](src/wuji_mjlab/tasks/reorient/README.md) | Wuji Hand 1 / Wuji Hand 2 · right | [Setup](src/wuji_mjlab/tasks/reorient/docs/setup.md) | [Train](src/wuji_mjlab/tasks/reorient/docs/train.md) | [Deploy](src/wuji_mjlab/tasks/reorient/docs/deploy.md) |
-| [PenSpin](src/wuji_mjlab/tasks/pen_spin/README.md) | Wuji Hand 2 · right | [Setup](src/wuji_mjlab/tasks/pen_spin/docs/setup.md) | [Train](src/wuji_mjlab/tasks/pen_spin/docs/train.md) | [Deploy](src/wuji_mjlab/tasks/pen_spin/docs/deploy.md) |
+| [Cube Reorient](src/wuji_mjlab/tasks/reorient/README.md) | WUJI Hand 1 / WUJI Hand 2 · right | [Setup](src/wuji_mjlab/tasks/reorient/docs/setup.md) | [Train](src/wuji_mjlab/tasks/reorient/docs/train.md) | [Deploy](src/wuji_mjlab/tasks/reorient/docs/deploy.md) |
+| [PenSpin](src/wuji_mjlab/tasks/pen_spin/README.md) | WUJI Hand 2 · right | [Setup](src/wuji_mjlab/tasks/pen_spin/docs/setup.md) | [Train](src/wuji_mjlab/tasks/pen_spin/docs/train.md) | [Deploy](src/wuji_mjlab/tasks/pen_spin/docs/deploy.md) |
 
 ## Contributors
 
@@ -86,7 +86,7 @@ If you find this project useful, please consider citing:
 
 ```bibtex
 @software{wuji2026mjlab,
-  title={Wuji-MJLab: RL Training for Wuji Hand Dexterous Manipulation},
+  title={WUJI-MJLab: RL Training for WUJI Hand Dexterous Manipulation},
   author={{Wuji Technology}},
   year={2026},
   url={https://github.com/wuji-technology/wuji-mjlab}

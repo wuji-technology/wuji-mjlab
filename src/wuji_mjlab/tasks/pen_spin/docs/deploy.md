@@ -31,7 +31,7 @@ Deployment uses the supplied [`pen_spin_policy.json`](../../../../../deploy/pen_
 
 ## Hardware and environment
 
-Prepare Wuji Hand 2, a 250 mm tagged pen, a wrist AprilTag, a Hikrobot camera and the vendor MVS SDK. The pen has a 178 mm exposed shaft and a 14.9 mm shaft diameter. Install the separate deployment environment:
+Prepare WUJI Hand 2, a 250 mm tagged pen, a wrist AprilTag, a Hikrobot camera and the vendor MVS SDK. The pen has a 178 mm exposed shaft and a 14.9 mm shaft diameter. Install the separate deployment environment:
 
 ```bash
 pixi install -e pen-spin-deploy

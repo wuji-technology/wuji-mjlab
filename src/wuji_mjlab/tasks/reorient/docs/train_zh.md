@@ -8,9 +8,9 @@
 
 | 任务 ID | 手型 / 控制频率 |
 |---|---|
-| `WujiHand_Reorient` | Wuji Hand 1，右手，20 Hz |
-| `WujiHand2_Reorient` | Wuji Hand 2，右手，20 Hz 基线 |
-| `WujiHand2_Reorient_50Hz` | Wuji Hand 2，右手，50 Hz，推荐配置 |
+| `WujiHand_Reorient` | WUJI Hand 1，右手，20 Hz |
+| `WujiHand2_Reorient` | WUJI Hand 2，右手，20 Hz 基线 |
+| `WujiHand2_Reorient_50Hz` | WUJI Hand 2，右手，50 Hz，推荐配置 |
 
 ## 开始训练
 
@@ -40,7 +40,7 @@ pixi run train --task WujiHand2_Reorient_50Hz \
 
 ## 回放
 
-回放时使用与训练一致的任务 ID。下面以 Wuji Hand 2 50 Hz 为例：
+回放时使用与训练一致的任务 ID。下面以 WUJI Hand 2 50 Hz 为例：
 
 以下示例中的尖括号路径必须替换为本地真实文件；checkpoint 应保留同目录下的 `params/agent.yaml` 与 `params/env.yaml`。
 
@@ -60,7 +60,7 @@ pixi run python -m wuji_mjlab.tasks.reorient.scripts.export_onnx "<path-to-ckpt.
 ## 评测
 
 ```bash
-# Wuji Hand 2 评测必须加 --hand hand2；Wuji Hand 1 使用 --hand hand1
+# WUJI Hand 2 评测必须加 --hand hand2；WUJI Hand 1 使用 --hand hand1
 pixi run python -m wuji_mjlab.tasks.reorient.scripts.eval_success_rate "<path-to-policy.onnx>" --hand hand2
 
 # 无窗口评测并保存 JSON 结果
@@ -95,11 +95,11 @@ pixi run python -m wuji_mjlab.tasks.reorient.scripts.view_task WujiHand2_Reorien
 - `reorient_terms.py` — 任务项构造器。
 - `reorient_env_cfg.py` — 环境配置。
 - `reorient_constants.py` — 任务位姿常量。
-- `config/wuji_hand/` — Wuji Hand 1 配置。
+- `config/wuji_hand/` — WUJI Hand 1 配置。
   - `env_cfgs.py` — 环境配置。
   - `rsl_rl/ppo.py` — PPO 训练器配置。
   - `__init__.py` — 任务注册。
-- `config/wuji_hand2/` — Wuji Hand 2 配置。
+- `config/wuji_hand2/` — WUJI Hand 2 配置。
   - `env_cfgs.py` — 环境与回放配置。
   - `hand2_constants.py` — 装置模型注入、碰撞胶囊覆盖、执行器增益及机器人/方块初始位姿常量。
   - `rsl_rl/ppo.py` — PPO 训练器配置。
@@ -123,8 +123,8 @@ pixi run python -m wuji_mjlab.tasks.reorient.scripts.view_task WujiHand2_Reorien
 
 **环境配置**:
 - `make_reorient_env_cfg()` → `ManagerBasedRlEnvCfg`（与机器人无关的基线）
-- `wuji_hand_reorient_env_cfg(play: bool = False)` → Wuji Hand 硬件配置覆盖
-- `wuji_hand2_reorient_env_cfg()` → Wuji Hand 2 硬件配置覆盖
+- `wuji_hand_reorient_env_cfg(play: bool = False)` → WUJI Hand 硬件配置覆盖
+- `wuji_hand2_reorient_env_cfg()` → WUJI Hand 2 硬件配置覆盖
 
 **强化学习配置**:
 - `wuji_hand_reorient_ppo_runner_cfg()` → RSL-RL PPO 训练器配置
@@ -139,9 +139,9 @@ pixi run python -m wuji_mjlab.tasks.reorient.scripts.view_task WujiHand2_Reorien
 
 **已注册的任务 ID**（见 `config/wuji_hand/__init__.py` 与
 `config/wuji_hand2/__init__.py`）：
-- `WujiHand_Reorient` — Wuji Hand 1，右手，20 Hz
-- `WujiHand2_Reorient` — Wuji Hand 2，右手，20 Hz 基线
-- `WujiHand2_Reorient_50Hz` — Wuji Hand 2，右手，50 Hz 部署配方（`decimation=2`）
+- `WujiHand_Reorient` — WUJI Hand 1，右手，20 Hz
+- `WujiHand2_Reorient` — WUJI Hand 2，右手，20 Hz 基线
+- `WujiHand2_Reorient_50Hz` — WUJI Hand 2，右手，50 Hz 部署配方（`decimation=2`）
 
 **通过程序调用评测**（无需命令行，适合批量评测）：
 

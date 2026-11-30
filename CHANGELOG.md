@@ -7,6 +7,10 @@ and this project uses calendar versioning (YYYY.M.D).
 
 ## [Unreleased]
 
+### Changed
+
+- Standardize standalone brand references in docs, comments, metadata, and messages to uppercase `WUJI` (e.g. `WUJI Hand`, `WUJI Hand 2`). Code identifiers, task IDs, package names, and URLs are unchanged (SWE-957).
+
 ### Removed
 
 - Reorient Hand 2 deployment now requires explicit MIT gains for
@@ -19,7 +23,7 @@ and this project uses calendar versioning (YYYY.M.D).
 
 ### Changed
 
-- Wuji Hand 2: replace the vendored Beta 2 model with `hand2/hand2_2`
+- WUJI Hand 2: replace the vendored Beta 2 model with `hand2/hand2_2`
   (v2026.10.12) from the `wuji-description` submodule at
   `src/wuji_mjlab/assets/robots/wuji-description`. Fingertips move about 5 mm
   in the palm frame, the thumb distal link is about 48% lighter and most link
@@ -29,7 +33,7 @@ and this project uses calendar versioning (YYYY.M.D).
   disabled in both tasks), and drops the wrist IMU sensors. Clone with
   `--recurse-submodules` or run `git submodule update --init`. PenSpin
   fingertip bump `force_scale` becomes 2.8 (thumb) / 1.6.
-- Wuji Hand 1: load `hand/body-with-soft/mjcf/right_simplified.xml` from the
+- WUJI Hand 1: load `hand/body-with-soft/mjcf/right_simplified.xml` from the
   same submodule and apply the task edits in code; the compiled model is
   unchanged.
 - PenSpin actuators: derive kp/kv/forcerange from the deploy MIT gains, the

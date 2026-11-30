@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Wuji Hand 1 real-hardware driver (wujihandpy)."""
+"""WUJI Hand 1 real-hardware driver (wujihandpy)."""
 from __future__ import annotations
 
 import numpy as np
@@ -10,7 +10,7 @@ from .base import HandDriverBase
 
 
 class WujiHand1Driver(HandDriverBase):
-  """Real Wuji Hand 1 via wujihandpy's realtime joint-position controller."""
+  """Real WUJI Hand 1 via wujihandpy's realtime joint-position controller."""
 
   def __init__(
     self,

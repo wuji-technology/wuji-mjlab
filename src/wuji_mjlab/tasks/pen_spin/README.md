@@ -2,7 +2,7 @@
 
 [中文版](README_zh.md) · [Project home](../../../../README.md)
 
-> Fixed-wrist pen spinning on Wuji Hand 2: reference-tracking policies trained with mjlab and PPO, controlling 20 finger joints at 50 Hz and deployed with camera feedback on the physical hand.
+> Fixed-wrist pen spinning on WUJI Hand 2: reference-tracking policies trained with mjlab and PPO, controlling 20 finger joints at 50 Hz and deployed with camera feedback on the physical hand.
 
 [Setup](docs/setup.md) · [Train](docs/train.md) · [Deploy](docs/deploy.md)
 

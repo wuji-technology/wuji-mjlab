@@ -31,13 +31,13 @@ def hand_mjcf_path(gen: int, hand_side: str) -> Path:
     xml_path = HAND2_DESCRIPTION_DIR / "mjcf" / f"{hand_side}.xml"
   if not xml_path.exists():
     raise FileNotFoundError(
-      f"Wuji Hand {gen} MJCF not found: {xml_path}. Fetch the wuji-description "
+      f"WUJI Hand {gen} MJCF not found: {xml_path}. Fetch the wuji-description "
       "submodule with `git submodule update --init`."
     )
   return xml_path
 
 
-# Wuji Hand 1: the training loader's task edits, applied the same way.
+# WUJI Hand 1: the training loader's task edits, applied the same way.
 _HAND1_COLLISION_GEOMS = (
   "right_palm_collision", "right_finger1_link2_col", "right_finger1_link2_softbody_col",
   "right_finger1_link3_col", "right_finger1_link4_col",
@@ -58,7 +58,7 @@ _HAND1_PALM_EXCLUDES = (
 
 def _apply_hand1_task_edits(spec: mujoco.MjSpec) -> mujoco.MjSpec:
   if spec.modelname != "wujihand-right" or spec.sites or spec.excludes:
-    raise ValueError(f"Wuji Hand 1 MJCF {spec.modelname!r} is not the upstream hand the task edits expect")
+    raise ValueError(f"WUJI Hand 1 MJCF {spec.modelname!r} is not the upstream hand the task edits expect")
   spec.modelname = "wujihand-right-mjlab"
   builtin = mujoco.MjSpec()
   spec.option.jacobian = builtin.option.jacobian
@@ -74,7 +74,7 @@ def _apply_hand1_task_edits(spec: mujoco.MjSpec) -> mujoco.MjSpec:
       list(geom.friction) != list(default.friction) or list(geom.solref) != list(default.solref)
       or list(geom.solimp) != list(default.solimp) or geom.priority != default.priority
     ):
-      raise ValueError(f"Wuji Hand 1 geom on {geom.parent.name!r} sets its own contact")
+      raise ValueError(f"WUJI Hand 1 geom on {geom.parent.name!r} sets its own contact")
     if geom.group == default.group:
       geom.group = 3
     geom.friction = (0.7, 0.005, 0.0001)
@@ -92,7 +92,7 @@ def _apply_hand1_task_edits(spec: mujoco.MjSpec) -> mujoco.MjSpec:
       geom.name = f"{body}_col"
   named = sorted(geom.name for geom in spec.geoms if geom.name)
   if named != sorted(_HAND1_COLLISION_GEOMS):
-    raise ValueError(f"Wuji Hand 1 collision geoms {named} differ from {sorted(_HAND1_COLLISION_GEOMS)}")
+    raise ValueError(f"WUJI Hand 1 collision geoms {named} differ from {sorted(_HAND1_COLLISION_GEOMS)}")
   for body, pos in _HAND1_TIP_SITES.items():
     spec.body(body).add_site(name=f"{body.removesuffix('_link4')}_tip", pos=pos, group=4)
   for link in _HAND1_PALM_EXCLUDES:
@@ -104,7 +104,7 @@ def _require_bijection(kind: str, present: list[str], table: dict[str, str]) -> 
   targets = list(table.values())
   if sorted(present) != sorted(table) or len(set(targets)) != len(targets):
     raise ValueError(
-      f"Wuji Hand 2 {kind} names disagree with the task-name table: "
+      f"WUJI Hand 2 {kind} names disagree with the task-name table: "
       f"unmapped={sorted(set(present) - set(table))} absent={sorted(set(table) - set(present))} "
       f"duplicate_targets={sorted({t for t in targets if targets.count(t) > 1})}"
     )
@@ -113,7 +113,7 @@ def _require_bijection(kind: str, present: list[str], table: dict[str, str]) -> 
 def _apply_task_names(spec: mujoco.MjSpec, names: dict[str, dict[str, str]]) -> mujoco.MjSpec:
   uncovered = [kind for kind in _UNCOVERED if getattr(spec, kind)]
   if uncovered:
-    raise ValueError(f"Wuji Hand 2 MJCF has {uncovered}; the task-name table does not cover them")
+    raise ValueError(f"WUJI Hand 2 MJCF has {uncovered}; the task-name table does not cover them")
   bodies = [body for body in spec.bodies if body.name != "world"]
   elements = {
     "body": bodies,
@@ -128,16 +128,16 @@ def _apply_task_names(spec: mujoco.MjSpec, names: dict[str, dict[str, str]]) -> 
     _require_bijection(kind, [element.name for element in elements[kind]], names[kind])
   _require_bijection("collision_geom", [body.name for body in bodies], names["collision_geom"])
   if any(geom.name for geom in spec.geoms):
-    raise ValueError("Wuji Hand 2 upstream geoms are expected to be unnamed")
+    raise ValueError("WUJI Hand 2 upstream geoms are expected to be unnamed")
   collision_geoms = []
   for body in bodies:
     collidable = [geom for geom in body.geoms if geom.contype or geom.conaffinity]
     if len(collidable) != 1:
-      raise ValueError(f"Wuji Hand 2 body {body.name!r} has {len(collidable)} collidable geoms; expected 1")
+      raise ValueError(f"WUJI Hand 2 body {body.name!r} has {len(collidable)} collidable geoms; expected 1")
     collision_geoms.append((collidable[0], names["collision_geom"][body.name]))
   for actuator in spec.actuators:
     if actuator.trntype != mujoco.mjtTrn.mjTRN_JOINT or actuator.refsite or actuator.slidersite:
-      raise ValueError(f"Wuji Hand 2 actuator {actuator.name!r} is not a plain joint actuator")
+      raise ValueError(f"WUJI Hand 2 actuator {actuator.name!r} is not a plain joint actuator")
     actuator.target = names["joint"][actuator.target]
   for exclude in spec.excludes:
     exclude.bodyname1 = names["body"][exclude.bodyname1]
@@ -170,7 +170,7 @@ def _apply_task_names(spec: mujoco.MjSpec, names: dict[str, dict[str, str]]) -> 
     sum(bool(g.material) for g in spec.geoms),
   )
   if live != expected:
-    raise ValueError(f"Wuji Hand 2 references left dangling after renaming: live={live} expected={expected}")
+    raise ValueError(f"WUJI Hand 2 references left dangling after renaming: live={live} expected={expected}")
   return spec
 
 
@@ -211,7 +211,7 @@ def load_hand_spec(gen: int, hand_side: str) -> mujoco.MjSpec:
   spec.modelfiledir = str(xml_path.parent)
   sensors = list(spec.sensors)
   if sorted(sensor.name for sensor in sensors) != sorted(_DROPPED_SENSORS):
-    raise ValueError(f"Wuji Hand 2 sensors {sorted(s.name for s in sensors)} differ from {sorted(_DROPPED_SENSORS)}")
+    raise ValueError(f"WUJI Hand 2 sensors {sorted(s.name for s in sensors)} differ from {sorted(_DROPPED_SENSORS)}")
   for sensor in sensors:
     spec.delete(sensor)
   return _apply_task_names(spec, constants.WUJI_HAND2_TASK_NAMES)

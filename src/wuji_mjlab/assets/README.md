@@ -1,11 +1,11 @@
-# Wuji MJLab Assets
+# WUJI MJLab Assets
 
-- `robots/wuji_hand/`: lazy-loaded right-hand Wuji Hand 1 robot configuration.
+- `robots/wuji_hand/`: lazy-loaded right-hand WUJI Hand 1 robot configuration.
   `wuji_hand_cfg` reads `hand/body-with-soft/mjcf/right_simplified.xml` and its
   meshes from the `robots/wuji-description` submodule and applies the task's
   edits at load time: simulation options, contact defaults, collision geom
   names, fingertip sites and palm contact excludes.
-- `robots/wuji_hand2/`: lazy-loaded right-hand Wuji Hand 2 robot configuration.
+- `robots/wuji_hand2/`: lazy-loaded right-hand WUJI Hand 2 robot configuration.
   The MJCF and meshes are not copied here: `wuji_hand2_cfg` reads
   `hand2/hand2_2/body/` from the
   [`wuji-description`](https://github.com/wuji-technology/wuji-description)

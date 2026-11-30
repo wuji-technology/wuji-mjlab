@@ -10,12 +10,12 @@ Run all commands from the **repository root**. Hardware and printable resources 
 
 | Policy | Download | Bundle directory |
 |---|---|---|
-| Wuji Hand 1 · Reorient | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `reorient/checkpoints/hand1/` |
-| Wuji Hand 2 · Reorient | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `reorient/checkpoints/hand2/` |
+| WUJI Hand 1 · Reorient | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `reorient/checkpoints/hand1/` |
+| WUJI Hand 2 · Reorient | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `reorient/checkpoints/hand2/` |
 
 Standalone, **numpy + onnxruntime** runtime for the cube-reorient policy —
 no torch/mjlab import at deploy time. One deploy tree supports **both**
-Wuji Hand generations via `--gen {1,2}`:
+WUJI Hand generations via `--gen {1,2}`:
 
 | | gen1 (`wuji_hand`) | gen2 (`wuji_hand2`) |
 |---|---|---|
@@ -145,16 +145,16 @@ pixi run -e reorient-deploy play-real -- --gen 2 --hand right \
     --ckpt "logs/rsl_rl/wuji_reorient_hand2/<run>/policy.onnx"
 ```
 
-The bundle includes the Wuji Hand 1 policy with identity metadata already embedded; no stamping step is required. Keep the camera observer running and select the Wuji Hand 1 model:
+The bundle includes the WUJI Hand 1 policy with identity metadata already embedded; no stamping step is required. Keep the camera observer running and select the WUJI Hand 1 model:
 
 ```bash
 pixi run -e reorient-deploy play-real -- --gen 1 --hand right \
     --ckpt wuji-mjlab-v2026.10.22-assets/reorient/checkpoints/hand1/policy.onnx
 ```
 
-For hardware assembly and calibration, see [Setup](setup.md). For the Wuji Hand 1 end-to-end checks, continue with the [smoke test below](#end-to-end-smoke-test-wuji-hand-1).
+For hardware assembly and calibration, see [Setup](setup.md). For the WUJI Hand 1 end-to-end checks, continue with the [smoke test below](#end-to-end-smoke-test-wuji-hand-1).
 
-## End-to-end smoke test (Wuji Hand 1)
+## End-to-end smoke test (WUJI Hand 1)
 
 You now have a calibrated rig. Walk these five checkpoints in order; if
 any fails, jump back to the indicated section before continuing.
@@ -230,7 +230,7 @@ Press Ctrl+C or close the viewer to exit.
 
 ### 5. Run the closed-loop policy
 
-The bundled Wuji Hand 1 model already contains identity metadata. Run it with its companion configuration:
+The bundled WUJI Hand 1 model already contains identity metadata. Run it with its companion configuration:
 
 ```bash
 pixi run -e reorient-deploy play-real -- --gen 1 --hand right \

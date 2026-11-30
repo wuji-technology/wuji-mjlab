@@ -120,7 +120,7 @@ def _build_scene(
 
   wb.add_light(pos=[0, 0, 2.0], dir=[0, 0, -1], diffuse=[0.7, 0.7, 0.7])
   wb.add_light(pos=[0.6, -0.6, 1.5], dir=[-0.4, 0.4, -1], diffuse=[0.4, 0.4, 0.4])
-  # Wuji Hand 2 collision geoms inherit group 3, which the viewer hides; visualization
+  # WUJI Hand 2 collision geoms inherit group 3, which the viewer hides; visualization
   # geoms must override the inherited group.
   wb.add_geom(
     type=mujoco.mjtGeom.mjGEOM_PLANE,

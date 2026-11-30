@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Identified Wuji Hand 2 actuator and joint parameters used by pen-spin.
+"""Identified WUJI Hand 2 actuator and joint parameters used by pen-spin.
 
-These values are the identified calibration for the right Wuji Hand 2 hand.  They
+These values are the identified calibration for the right WUJI Hand 2 hand.  They
 are applied to the shared MJCF at load time so the wuji-description geometry
 remains reusable by other tasks.
 """
@@ -378,7 +378,7 @@ PEN_SPIN_HAND2_FRICTIONLOSS = (
 def get_calibration(joint_names: tuple[str, ...]) -> dict[str, ActuatorCalibration]:
   if joint_names != RIGHT_FINGER_JOINT_NAMES:
     raise ValueError(
-      f"Wuji Hand 2 joint order mismatch: expected {RIGHT_FINGER_JOINT_NAMES}, got {joint_names}"
+      f"WUJI Hand 2 joint order mismatch: expected {RIGHT_FINGER_JOINT_NAMES}, got {joint_names}"
     )
   return {
     name: ActuatorCalibration(
@@ -394,7 +394,7 @@ def get_calibration(joint_names: tuple[str, ...]) -> dict[str, ActuatorCalibrati
 
 
 def apply_hand2_identified(spec_fn) -> mujoco.MjSpec:
-  """Load the shared MJCF with pen-spin's identified Wuji Hand 2 parameters."""
+  """Load the shared MJCF with pen-spin's identified WUJI Hand 2 parameters."""
   spec = spec_fn()
   calibration = get_calibration(tuple(actuator.target for actuator in spec.actuators))
   for actuator in spec.actuators:
@@ -459,7 +459,7 @@ def get_hand2_pen_spin_spec(
 
 
 def get_pen_spin_hand2_cfg() -> EntityCfg:
-  """The shared right Wuji Hand 2 on its fixed pen mount, with torsional friction."""
+  """The shared right WUJI Hand 2 on its fixed pen mount, with torsional friction."""
   cfg = get_wuji_hand2_cfg()
   cfg.spec_fn = partial(get_hand2_pen_spin_spec, cfg.spec_fn)
   cfg.init_state = PEN_SPIN_HAND2_ROBOT_INIT_STATE

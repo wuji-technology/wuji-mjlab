@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""List registered Wuji MJLab tasks."""
+"""List registered WUJI MJLab tasks."""
 
 from __future__ import annotations
 
@@ -23,13 +23,13 @@ def main() -> int:
 
   table = PrettyTable(["#", "Task ID"])
   table.title = (
-    "All Registered MJLab Tasks" if args.all else "Available Wuji MJLab Tasks"
+    "All Registered MJLab Tasks" if args.all else "Available WUJI MJLab Tasks"
   )
   table.align["Task ID"] = "l"
 
   task_ids = list_tasks()
   if not args.all:
-    task_ids = [task_id for task_id in task_ids if task_id.startswith("Wuji")]
+    task_ids = [task_id for task_id in task_ids if task_id.startswith("WUJI")]
   for idx, task_id in enumerate(task_ids, start=1):
     table.add_row([idx, task_id])
 

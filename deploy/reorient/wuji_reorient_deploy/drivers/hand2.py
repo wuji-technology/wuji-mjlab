@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Wuji Hand 2 real-hardware driver (wuji_sdk).
+"""WUJI Hand 2 real-hardware driver (wuji_sdk).
 
 wuji_sdk joint layout: nid is 1-based with stride 5 per finger (1-4, 6-9, ...).
 Joint index in our flat 20-vector = finger*4 + joint_within_finger, i.e.
@@ -27,7 +27,7 @@ def _mit_params_value(
 
 
 class WujiHand2Driver(HandDriverBase):
-  """Real Wuji Hand 2 via wuji_sdk, MIT impedance holding toward joint targets."""
+  """Real WUJI Hand 2 via wuji_sdk, MIT impedance holding toward joint targets."""
 
   def __init__(
     self,
@@ -40,7 +40,7 @@ class WujiHand2Driver(HandDriverBase):
     effort_limit_a: float = 1.5,
     energize: bool = True,
   ):
-    """Connect to a Wuji Hand 2 and start its feedback subscriptions."""
+    """Connect to a WUJI Hand 2 and start its feedback subscriptions."""
     super().__init__(constants, hand_side)
     import wuji_sdk
 

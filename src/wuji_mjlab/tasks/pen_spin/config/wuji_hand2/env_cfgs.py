@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Complete Wuji Hand 2 pen-spin environment configuration."""
+"""Complete WUJI Hand 2 pen-spin environment configuration."""
 
 import math
 
@@ -62,7 +62,7 @@ def _configure_hand2_domain_randomization(
   *,
   play: bool,
 ) -> None:
-  """Attach the production Wuji Hand 2 DR surface without polluting the base task."""
+  """Attach the production WUJI Hand 2 DR surface without polluting the base task."""
   reset = cfg.events["reset_to_reference_state"]
   if play:
     cfg.events = {"reset_to_reference_state": reset}
@@ -425,7 +425,7 @@ def _configure_hand2_policy_interface(
 
 
 def wuji_hand2_pen_spin_env_cfg(*, play: bool = False) -> ManagerBasedRlEnvCfg:
-  """Wuji Hand 2 pen-spin tracking on the fixed wrist mount.
+  """WUJI Hand 2 pen-spin tracking on the fixed wrist mount.
 
   The motion command loads its recipe's clips when the environment is built.
   """

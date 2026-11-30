@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Wuji Hand 2 reorient task registration (right hand only)."""
+"""WUJI Hand 2 reorient task registration (right hand only)."""
 
 from dataclasses import replace
 

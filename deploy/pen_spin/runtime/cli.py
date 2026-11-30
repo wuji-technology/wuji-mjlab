@@ -37,7 +37,7 @@ def parse_gains(spec: str) -> dict:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pen-spin-runtime",
-        description="Fixed-wrist pen-spin deployment for the Wuji Hand.",
+        description="Fixed-wrist pen-spin deployment for the WUJI Hand.",
     )
     source = parser.add_argument_group("release artifacts")
     source.add_argument("--policy", required=True, help="exported policy .onnx")

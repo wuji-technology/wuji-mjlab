@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Reorient environment configuration for Wuji Hand."""
+"""Reorient environment configuration for WUJI Hand."""
 
 from mjlab.envs import ManagerBasedRlEnvCfg
 from mjlab.scene import SceneCfg
@@ -92,7 +92,7 @@ def make_reorient_env_cfg(
     play: If True, switch to evaluation defaults (small num_envs, longer episode, debug viz, no policy obs noise, all startup DR / interval disturbance events stripped, curriculum cleared).
     geom_size_dr_geoms: Pass ``None`` for mesh collision geoms; ``randomize_geom_size_uniform`` only supports primitives.
     cage_up_axis: Palm-frame axis aligned with the hand's surface normal.
-    robot_tilt_pivot_in_root: Wuji Hand 2's mount point in its palm-root frame; reset pitch rotates about world Y through that point when set."""
+    robot_tilt_pivot_in_root: WUJI Hand 2's mount point in its palm-root frame; reset pitch rotates about world Y through that point when set."""
   observations = build_reorient_observations(
     history_length=_HISTORY_LENGTH,
     tip_body_names=TIP_BODY_NAMES,

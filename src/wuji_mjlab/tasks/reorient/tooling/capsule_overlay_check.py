@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Interactive Wuji Hand 2 collision-capsule and mesh-convex-hull check."""
+"""Interactive WUJI Hand 2 collision-capsule and mesh-convex-hull check."""
 
 from __future__ import annotations
 

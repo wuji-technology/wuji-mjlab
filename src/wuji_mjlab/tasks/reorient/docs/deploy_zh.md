@@ -10,12 +10,12 @@
 
 | 策略 | 下载链接 | 包内位置 |
 |---|---|---|
-| Wuji Hand 1 · Reorient | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `reorient/checkpoints/hand1/` |
-| Wuji Hand 2 · Reorient | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `reorient/checkpoints/hand2/` |
+| WUJI Hand 1 · Reorient | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `reorient/checkpoints/hand1/` |
+| WUJI Hand 2 · Reorient | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `reorient/checkpoints/hand2/` |
 
 独立的 **numpy + onnxruntime** 运行时，用于方块翻转策略——
 部署时不导入 torch/mjlab。同一份部署目录树通过 `--gen {1,2}`
-**同时**支持Wuji Hand 1 和 Wuji Hand 2：
+**同时**支持WUJI Hand 1 和 WUJI Hand 2：
 
 | | gen1（`wuji_hand`） | gen2（`wuji_hand2`） |
 |---|---|---|
@@ -53,7 +53,7 @@
 
 ## 安装
 
-单一 pixi 环境 `reorient-deploy`（覆盖Wuji Hand 1 和 Wuji Hand 2）：
+单一 pixi 环境 `reorient-deploy`（覆盖WUJI Hand 1 和 WUJI Hand 2）：
 
 ```bash
 pixi install -e reorient-deploy
@@ -140,16 +140,16 @@ pixi run -e reorient-deploy play-real -- --gen 2 --hand right \
     --ckpt "logs/rsl_rl/wuji_reorient_hand2/<run>/policy.onnx"
 ```
 
-合并资源包已包含 Wuji Hand 1 模型及身份元数据，无需再次写入身份。保持相机观测运行，选择 Wuji Hand 1 模型：
+合并资源包已包含 WUJI Hand 1 模型及身份元数据，无需再次写入身份。保持相机观测运行，选择 WUJI Hand 1 模型：
 
 ```bash
 pixi run -e reorient-deploy play-real -- --gen 1 --hand right \
     --ckpt wuji-mjlab-v2026.10.22-assets/reorient/checkpoints/hand1/policy.onnx
 ```
 
-硬件安装与标定见[硬件搭建](setup_zh.md)；Wuji Hand 1 端到端检查见下文[Wuji Hand 1 端到端验证](#wuji-hand-1-端到端验证)。
+硬件安装与标定见[硬件搭建](setup_zh.md)；WUJI Hand 1 端到端检查见下文[WUJI Hand 1 端到端验证](#wuji-hand-1-端到端验证)。
 
-## Wuji Hand 1 端到端验证
+## WUJI Hand 1 端到端验证
 
 完成硬件搭建和标定后，依次检查以下步骤。某一步失败时，先修复对应问题再继续。
 
@@ -206,7 +206,7 @@ pixi run -e reorient-deploy python deploy/reorient/scripts/render_viewer.py --ge
 
 ### 5. 运行闭环策略
 
-资源包内的 Wuji Hand 1 模型已经包含身份元数据，直接使用配套文件运行：
+资源包内的 WUJI Hand 1 模型已经包含身份元数据，直接使用配套文件运行：
 
 ```bash
 pixi run -e reorient-deploy play-real -- --gen 1 --hand right \
@@ -228,5 +228,5 @@ pixi run -e reorient-deploy play-real -- --gen 1 --hand right \
 | `World Sampling` 采样无法完成 | 腕部标签过小或模糊 | 调整位置，使标签宽度至少约 80 像素，并重新对焦 |
 | 频繁丢失方块 | 重投影误差超过阈值 | 重新[标定内参](setup_zh.md#6-相机内参标定)，并按[方块位姿可视化检查](#4-检查方块位姿可视化)检查标签面映射 |
 | 策略第一步就明显偏离 | 标签方向与配置不一致 | 修正 `face_rotations` 或相应标签的粘贴方向 |
-| 运行时手部抖动 | 控制参数不匹配 | 分别检查 ONNX 配套配置的 `ctrl_dt` 和 `control.yaml::control.servo_hz`。Wuji Hand 1 的低通截止频率由 `hand1.py` 的 `lowpass_cutoff` 定义，默认 3.0 Hz，无 YAML 或命令行设置；Wuji Hand 2 使用 `wuji_sdk` 的 MIT 阻抗控制，没有该低通设置。 |
+| 运行时手部抖动 | 控制参数不匹配 | 分别检查 ONNX 配套配置的 `ctrl_dt` 和 `control.yaml::control.servo_hz`。WUJI Hand 1 的低通截止频率由 `hand1.py` 的 `lowpass_cutoff` 定义，默认 3.0 Hz，无 YAML 或命令行设置；WUJI Hand 2 使用 `wuji_sdk` 的 MIT 阻抗控制，没有该低通设置。 |
 | 镜像窗口中的手保持默认姿态，显示 `joints=NO` | 没有进程发布关节状态 | 启动 `play-real`，检查 `control.yaml::zmq.joint_port`，默认端口为 5557 |

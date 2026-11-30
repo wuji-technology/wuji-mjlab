@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Shared scene helpers for the interactive Wuji Hand 2 reorient checks."""
+"""Shared scene helpers for the interactive WUJI Hand 2 reorient checks."""
 
 from __future__ import annotations
 

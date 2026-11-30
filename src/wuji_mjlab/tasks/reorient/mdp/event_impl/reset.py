@@ -36,7 +36,7 @@ def reset_root_pose_about_world_axes(
 ) -> None:
   """Reset a mocap root by world-frame rotations about a root-frame pivot.
 
-  Wuji Hand 2's palm root maps local Y onto world Z; mjlab's right-multiplied
+  WUJI Hand 2's palm root maps local Y onto world Z; mjlab's right-multiplied
   local pitch therefore spins around the palm normal instead of tilting it.
   """
   unknown = pose_range.keys() - _POSE_KEYS

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Wuji Hand deploy preflight — check deps, SDKs, and policy before a run."""
+"""WUJI Hand deploy preflight — check deps, SDKs, and policy before a run."""
 from __future__ import annotations
 
 import argparse

@@ -1,7 +1,7 @@
 [workspace]
 name = "wuji-mjlab"
 version = "0.1.0"
-description = "Reinforcement learning and sim-to-real deployment for the Wuji Hand dexterous manipulation platform, built on mjlab and MuJoCo Warp."
+description = "Reinforcement learning and sim-to-real deployment for the WUJI Hand dexterous manipulation platform, built on mjlab and MuJoCo Warp."
 license = "Apache-2.0"
 channels = ["https://prefix.dev/conda-forge", "nvidia"]
 # glibc floor: wuji_sdk ships manylinux_2_34-only wheels; the solver needs glibc>=2.34.
@@ -41,7 +41,7 @@ pyglet = ">=1.5,<2"
 [feature.train.tasks]
 train = { cmd = "python scripts/train/train_rsl_rl.py", description = "Train a task with rsl_rl (append --task and overrides)" }
 play = { cmd = "python scripts/play/play_rsl_rl.py", description = "Play/infer from rsl_rl checkpoint" }
-list-envs = { cmd = "python scripts/list_envs.py", description = "List Wuji tasks (pass --all to include upstream examples)" }
+list-envs = { cmd = "python scripts/list_envs.py", description = "List WUJI tasks (pass --all to include upstream examples)" }
 export-onnx = { cmd = "python -m wuji_mjlab.rl.onnx_export", description = "Export an rsl_rl checkpoint to <run dir>/policy.onnx (append <model_N.pt>)" }
 
 

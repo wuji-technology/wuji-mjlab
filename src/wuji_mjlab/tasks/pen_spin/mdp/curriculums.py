@@ -21,7 +21,7 @@ def linear_step_curriculum(
     progress = clamp((step - warmup) / (total - warmup), 0, 1)
 
     ``common_step_counter`` advances once per control step per rank. With the
-    Wuji Hand 2 production setting (40 steps/iteration and the configured
+    WUJI Hand 2 production setting (40 steps/iteration and the configured
     ``total_env_steps=240_000``), this holds the disturbance at zero for the
     first 1_000 iterations and reaches full strength at iteration 6_000. The
     dict shape (``value`` first) matches what ``get_curriculum_value`` reads for

@@ -3,12 +3,12 @@ title: 硬件搭建
 description: 搭建 reorient 策略的 sim-to-real 装置——相机、MVS SDK、ArUco cube、手腕 AprilTag、手部治具与相机内参标定。
 ---
 
-本指南介绍在真机 Wuji Hand 上运行训练好的 `WujiHand_Reorient` ONNX 策略所需的硬件侧配置。软件管线见 [Sim-to-real 部署](../sim2real)。
+本指南介绍在真机 WUJI Hand 上运行训练好的 `WujiHand_Reorient` ONNX 策略所需的硬件侧配置。软件管线见 [Sim-to-real 部署](../sim2real)。
 
-完成后将得到一台经标定的相机、一个 3D 打印的 ArUco cube、一个手腕 AprilTag 世界坐标系、一台装在治具上的 Wuji Hand，以及按实际装置填好的 `camera.yaml` 与 `cube_tags.json`。
+完成后将得到一台经标定的相机、一个 3D 打印的 ArUco cube、一个手腕 AprilTag 世界坐标系、一台装在治具上的 WUJI Hand，以及按实际装置填好的 `camera.yaml` 与 `cube_tags.json`。
 
 <p align="center">
-  <img src="./images/deploy.gif" width="80%" alt="参考装置：相机俯拍 Wuji Hand 与治具，右侧 MuJoCo mirror viewer 同步" />
+  <img src="./images/deploy.gif" width="80%" alt="参考装置：相机俯拍 WUJI Hand 与治具，右侧 MuJoCo mirror viewer 同步" />
 </p>
 
 ## 硬件清单
@@ -21,13 +21,13 @@ description: 搭建 reorient 策略的 sim-to-real 装置——相机、MVS SDK�
 - **FA 镜头**：Hikrobot MVL-MF0824M-5MPE，8 mm 定焦，F2.4，2/3″ 像圈，C-mount，5 MP 适配。任何 2/3″ 像圈、8 mm 焦距、F2.4 或更大光圈的 C-mount 镜头均可等效替代。
 - **相机支架或三脚架**：任何刚性夹具，能把相机固定在距手掌约 350 mm 上方，且在标定与 rollout 之间不发生位移。垂直行程 ≥ 400 mm，具备振动阻尼，优先用固定高度夹具而非伺服机械臂。
 - **手腕 AprilTag 贴纸**：1 张 AprilTag36h11 ID 0，黑边边长 48 mm，外加 quiet zone 白色留白（尺寸约定见「手腕 AprilTag」）。打印在哑光 vinyl 或覆膜纸上以避免眩光，白底黑墨。安装前用卡尺校验黑边边长——任何缩放误差都会直接传播到位姿估计。打印流程见「手腕 AprilTag」。
-- **Wuji Hand 右手**：请直接联系 Wuji Technology。Wuji Hand SDK 要求与部署驱动匹配的固件版本。Host 端通过一根 USB 线直连。
+- **WUJI Hand 右手**：请直接联系 Wuji Technology。WUJI Hand SDK 要求与部署驱动匹配的固件版本。Host 端通过一根 USB 线直连。
 - **手部安装治具**：3D 打印的 PLA 底座，用螺丝固定在铝合金蜂窝板上。BOM 与装配见「物理装配」，CAD 随 release 附件提供。
 - **标定 cube**：3D 打印的 54 mm 棱长实心立方体，6 个面嵌入 24 块 ArUco 标签，与 `cube_tags.json` 匹配。打印细节见「Cube 制作」，CAD 随 release 附件提供。
 - **计算机**：Ubuntu 22.04 x86_64，NVIDIA sm_80+ GPU（Ampere 及以上），CUDA 12.8，至少 2 个空闲 USB 接口。
 
 <Callout type="info">
-  所有 Wuji 出品的部件（cube、治具）均在 Apache 2.0 协议下开源。只要 cube 棱长为 54 mm 且标签尺寸匹配 [`cube_tags.json`](https://github.com/wuji-technology/wuji-mjlab/blob/main/deploy/reorient/config/cube_tags.json)，商业替代品也可使用。
+  所有 WUJI 出品的部件（cube、治具）均在 Apache 2.0 协议下开源。只要 cube 棱长为 54 mm 且标签尺寸匹配 [`cube_tags.json`](https://github.com/wuji-technology/wuji-mjlab/blob/main/deploy/reorient/config/cube_tags.json)，商业替代品也可使用。
 </Callout>
 
 ## 软件前置依赖
@@ -103,7 +103,7 @@ python3 -c "import sys; sys.path.insert(0, '/opt/MVS/Samples/64/Python'); from M
 pixi install -e reorient-deploy
 ```
 
-它拉取 OpenCV（ArUco 与 IPPE）、pupil-apriltags（手腕标签）、pyzmq（cube 与 goal pub-sub）、glfw（passive MuJoCo viewer）、Wuji Hand SDK 与 pyyaml。冒烟测试：
+它拉取 OpenCV（ArUco 与 IPPE）、pupil-apriltags（手腕标签）、pyzmq（cube 与 goal pub-sub）、glfw（passive MuJoCo viewer）、WUJI Hand SDK 与 pyyaml。冒烟测试：
 
 ```bash
 pixi run -e reorient-deploy python -c "import cv2, pupil_apriltags, zmq, wujihandpy; print(cv2.__version__)"
@@ -197,11 +197,11 @@ Cube observer 通过一个刚性安装在手腕板上的 AprilTag36h11 标签定
 
 ### 手部安装
 
-Wuji Hand 装在一个 3D 打印治具上，治具用螺丝固定在铝合金蜂窝板上。治具让手腕 AprilTag 暴露给相机，并在手掌上方留出约 20 cm 空隙容纳 cube。把 Hand 的 USB 线从手腕后方走线，避开相机视野。
+WUJI Hand 装在一个 3D 打印治具上，治具用螺丝固定在铝合金蜂窝板上。治具让手腕 AprilTag 暴露给相机，并在手掌上方留出约 20 cm 空隙容纳 cube。把 Hand 的 USB 线从手腕后方走线，避开相机视野。
 
 ![灵巧手在治具上的侧视图](./images/hand-jig-side.jpg)
 
-release 附件的 `hardware/hand1/` 目录提供 Wuji Hand 1 治具的 `assembly.pdf`（带标注的装配图）、`assembly.step`（完整实体）与 `base.3mf`（可打印底座）；`hardware/hand2/` 提供 Wuji Hand 2 的同类文件。如果从零复现 Wuji Hand 1 治具，以下是图纸上的关键数据：
+release 附件的 `hardware/hand1/` 目录提供 WUJI Hand 1 治具的 `assembly.pdf`（带标注的装配图）、`assembly.step`（完整实体）与 `base.3mf`（可打印底座）；`hardware/hand2/` 提供 WUJI Hand 2 的同类文件。如果从零复现 WUJI Hand 1 治具，以下是图纸上的关键数据：
 
 | 尺寸项 | 数值 |
 |---|---|
@@ -217,8 +217,8 @@ release 附件的 `hardware/hand1/` 目录提供 Wuji Hand 1 治具的 `assembly
 1. 在支持 PLA 的 FDM 打印机上打印 `base.3mf`，文件内已捆绑 Bambu Lab 切片配置。
 2. 把底座放在蜂窝板上，使手腕安装托架朝前。底座的通孔与沉头孔与 M6 螺纹阵列对齐。
 3. 用 4 颗 M6 内六角螺丝把底座拧紧到蜂窝板上。
-4. 装配完成后整体高度约 147 mm，并把 Wuji Hand 后倾 10°，使静止时手腕标签朝向相机。
-5. 把 Wuji Hand 卡入托架，USB 线从手腕后方走线，避开相机视野。
+4. 装配完成后整体高度约 147 mm，并把 WUJI Hand 后倾 10°，使静止时手腕标签朝向相机。
+5. 把 WUJI Hand 卡入托架，USB 线从手腕后方走线，避开相机视野。
 
 <Callout type="info">
   功能上只有 10° 后倾角和沉头孔阵对相机取景与螺丝平齐压紧是关键，其余仅为复现便利。

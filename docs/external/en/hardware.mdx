@@ -3,12 +3,12 @@ title: Hardware Setup
 description: Build the sim-to-real rig for the reorient policy — camera, MVS SDK, ArUco cube, wrist AprilTag, hand jig, and camera intrinsics calibration.
 ---
 
-This guide covers the hardware-side setup for running the trained `WujiHand_Reorient` ONNX policy on a physical Wuji Hand. For the software pipeline, see [Sim-to-real Deployment](../sim2real).
+This guide covers the hardware-side setup for running the trained `WujiHand_Reorient` ONNX policy on a physical WUJI Hand. For the software pipeline, see [Sim-to-real Deployment](../sim2real).
 
-By the end you'll have a calibrated camera, a 3D-printed ArUco cube, a wrist AprilTag world frame, a Wuji Hand on a fixture, and a populated `camera.yaml` and `cube_tags.json` for your rig.
+By the end you'll have a calibrated camera, a 3D-printed ArUco cube, a wrist AprilTag world frame, a WUJI Hand on a fixture, and a populated `camera.yaml` and `cube_tags.json` for your rig.
 
 <p align="center">
-  <img src="./images/deploy.gif" width="80%" alt="Reference rig: camera over the Wuji Hand and jig, MuJoCo mirror viewer on the right" />
+  <img src="./images/deploy.gif" width="80%" alt="Reference rig: camera over the WUJI Hand and jig, MuJoCo mirror viewer on the right" />
 </p>
 
 ## Bill of Materials
@@ -21,13 +21,13 @@ By the end you'll have a calibrated camera, a 3D-printed ArUco cube, a wrist Apr
 - **FA lens**: Hikrobot MVL-MF0824M-5MPE, 8 mm fixed focal length, F2.4, 2/3″ image circle, C-mount, 5 MP rated. Any 2/3″ image-circle C-mount lens with 8 mm focal length and F2.4 or wider aperture works equivalently.
 - **Camera mounting bracket or tripod**: any rigid fixture that holds the camera ~350 mm above the palm with no creep between calibration and rollout. Vertical reach ≥ 400 mm, vibration-damped, fixed-height clamp preferred over servo-actuated arms.
 - **Wrist AprilTag sticker**: 1 × AprilTag36h11 ID 0 with a 48 mm black-border edge, plus a quiet-zone white margin around it (see Wrist AprilTag for the exact dimension convention). Print on matte vinyl or laminated paper to avoid glare, black ink on white. Verify the printed black-border edge with a caliper before mounting — any scaling error propagates directly into pose estimation. See Wrist AprilTag for the print workflow.
-- **Wuji Hand (right hand)**: contact Wuji Technology directly. The Wuji Hand SDK expects the firmware revision matching the deploy driver. The host connects over a single USB cable.
+- **WUJI Hand (right hand)**: contact Wuji Technology directly. The WUJI Hand SDK expects the firmware revision matching the deploy driver. The host connects over a single USB cable.
 - **Hand mounting jig**: a 3D-printed PLA base bolted to an aluminum honeycomb breadboard. BOM and assembly in Physical Assembly. CAD ships with the release attachment.
 - **Instrumented cube**: a 3D-printed 54 mm edge solid with 24 ArUco tags baked into the faces, matching `cube_tags.json`. Fabrication in Cube Fabrication. CAD ships with the release attachment.
 - **Computer**: Ubuntu 22.04 x86_64, NVIDIA sm_80+ GPU (Ampere or newer), CUDA 12.8, at least 2 free USB ports.
 
 <Callout type="info">
-  All Wuji-fabricated parts (cube, jig) are open source under Apache 2.0. Commercial alternatives work as long as the cube edge is 54 mm and tag sizes match [`cube_tags.json`](https://github.com/wuji-technology/wuji-mjlab/blob/main/deploy/reorient/config/cube_tags.json).
+  All WUJI-fabricated parts (cube, jig) are open source under Apache 2.0. Commercial alternatives work as long as the cube edge is 54 mm and tag sizes match [`cube_tags.json`](https://github.com/wuji-technology/wuji-mjlab/blob/main/deploy/reorient/config/cube_tags.json).
 </Callout>
 
 ## Software Prerequisites
@@ -103,7 +103,7 @@ Install the deploy environment from the repo root:
 pixi install -e reorient-deploy
 ```
 
-This pulls in OpenCV (ArUco and IPPE), pupil-apriltags (wrist tag), pyzmq (cube and goal pub-sub), glfw (passive MuJoCo viewer), the Wuji Hand SDK, and pyyaml. Smoke-test:
+This pulls in OpenCV (ArUco and IPPE), pupil-apriltags (wrist tag), pyzmq (cube and goal pub-sub), glfw (passive MuJoCo viewer), the WUJI Hand SDK, and pyyaml. Smoke-test:
 
 ```bash
 pixi run -e reorient-deploy python -c "import cv2, pupil_apriltags, zmq, wujihandpy; print(cv2.__version__)"
@@ -197,11 +197,11 @@ The factory hardware kit does not include a pre-cut wrist sticker. DIY printing 
 
 ### Hand Mounting
 
-The Wuji Hand sits on a 3D-printed jig bolted to an aluminum honeycomb breadboard. The jig exposes the wrist AprilTag to the camera and gives the cube ~20 cm of clear space above the palm. Route the Hand's USB cable behind the wrist, out of the camera's field of view.
+The WUJI Hand sits on a 3D-printed jig bolted to an aluminum honeycomb breadboard. The jig exposes the wrist AprilTag to the camera and gives the cube ~20 cm of clear space above the palm. Route the Hand's USB cable behind the wrist, out of the camera's field of view.
 
 ![Hand on jig, side view](./images/hand-jig-side.jpg)
 
-The release attachment's `hardware/hand1/` directory ships the Wuji Hand 1 jig as `assembly.pdf` (the dimensioned drawing), `assembly.step` (the full solid), and `base.3mf` (the printable base); `hardware/hand2/` holds the same set for Wuji Hand 2. If you reproduce the Wuji Hand 1 jig from scratch, these are the key numbers off the drawing:
+The release attachment's `hardware/hand1/` directory ships the WUJI Hand 1 jig as `assembly.pdf` (the dimensioned drawing), `assembly.step` (the full solid), and `base.3mf` (the printable base); `hardware/hand2/` holds the same set for WUJI Hand 2. If you reproduce the WUJI Hand 1 jig from scratch, these are the key numbers off the drawing:
 
 | Dimension | Value |
 |---|---|
@@ -217,8 +217,8 @@ The release attachment's `hardware/hand1/` directory ships the Wuji Hand 1 jig a
 1. Print `base.3mf` on a PLA-capable FDM printer. The Bambu Lab profile is bundled in the file.
 2. Place the base on the breadboard with the wrist-mount cradle facing forward. The base has four through-holes and counterbores aligned with the M6 thread grid.
 3. Bolt the base down with four M6 socket-head screws.
-4. The assembled stack is about 147 mm tall and tilts the Wuji Hand back by 10° so the wrist tag faces the camera at rest.
-5. Strap the Wuji Hand into the cradle. Route the USB cable behind the wrist, out of camera view.
+4. The assembled stack is about 147 mm tall and tilts the WUJI Hand back by 10° so the wrist tag faces the camera at rest.
+5. Strap the WUJI Hand into the cradle. Route the USB cable behind the wrist, out of camera view.
 
 <Callout type="info">
   Functionally, only the 10° back-tilt and the counterbore pattern matter for camera framing and a flush bolt-down. The rest of the drawing is reproduction convenience.

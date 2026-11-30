@@ -1,9 +1,9 @@
 ---
 title: Sim-to-real 部署
-description: 在真机 Wuji Hand 上运行训练好的 reorient 策略——软件管线、位姿估计调优、闭环控制与端到端冒烟测试。
+description: 在真机 WUJI Hand 上运行训练好的 reorient 策略——软件管线、位姿估计调优、闭环控制与端到端冒烟测试。
 ---
 
-部署桥在真机 Wuji Hand 上运行导出的 ONNX 策略。视觉模块通过 MVS SDK 直接读取相机，追踪一个锚定在手腕 AprilTag 世界坐标系上的 ArUco 标定 cube，把位姿通过 ZMQ 发布出去。`play_real` 进程订阅位姿、跑 ONNX 推理，把动作命令闭环下发到手部驱动。
+部署桥在真机 WUJI Hand 上运行导出的 ONNX 策略。视觉模块通过 MVS SDK 直接读取相机，追踪一个锚定在手腕 AprilTag 世界坐标系上的 ArUco 标定 cube，把位姿通过 ZMQ 发布出去。`play_real` 进程订阅位姿、跑 ONNX 推理，把动作命令闭环下发到手部驱动。
 
 本页假设装置已搭建并标定。若未完成，先看[硬件搭建](../hardware)。
 
@@ -33,7 +33,7 @@ ONNX 策略通过一个 loader 加载，它读取 sidecar JSON 中导出时捕�
 
 ## 运行闭环
 
-完成硬件设置后，三个命令各自在独立终端按顺序运行。`home` 让手回零并保持默认姿态，直到按 Ctrl+C；启动 `play-real` 前先退出它，`play-real` 会自行再回零一次。`vision` 与 `play-real` 都会持续运行，不能共用一个终端。`home`、`play-real` 与 `render` 默认对应 Wuji Hand 2；使用 Wuji Hand 1 时在 `--hand right` 后加 `--gen 1`。
+完成硬件设置后，三个命令各自在独立终端按顺序运行。`home` 让手回零并保持默认姿态，直到按 Ctrl+C；启动 `play-real` 前先退出它，`play-real` 会自行再回零一次。`vision` 与 `play-real` 都会持续运行，不能共用一个终端。`home`、`play-real` 与 `render` 默认对应 WUJI Hand 2；使用 WUJI Hand 1 时在 `--hand right` 后加 `--gen 1`。
 
 ```bash
 # 终端 1 —— 回零并保持；启动 play-real 前按 Ctrl+C 退出
@@ -70,7 +70,7 @@ pixi run -e reorient-deploy play-real -- --hand right --ckpt <path-to.onnx>
 
 ## 端到端冒烟测试
 
-按顺序走完以下五个检查点。若任何一步失败，先跳回对应设置章节再继续。使用 Wuji Hand 1 时，`home`、`render` 与 `play-real` 命令加 `--gen 1`。
+按顺序走完以下五个检查点。若任何一步失败，先跳回对应设置章节再继续。使用 WUJI Hand 1 时，`home`、`render` 与 `play-real` 命令加 `--gen 1`。
 
 ### 步骤 1 — 让手回零
 

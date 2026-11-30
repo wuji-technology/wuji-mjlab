@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Wuji Hand 2 robot config helpers.
+"""WUJI Hand 2 robot config helpers.
 
 The MJCF and meshes are read from the ``wuji-description`` submodule next to
 this package (``hand2/hand2_2/body``). ``_get_spec`` adapts them to the task
@@ -202,7 +202,7 @@ def _require_bijection(kind: str, present: list[str], table: dict[str, str]) -> 
   targets = list(table.values())
   if sorted(present) != sorted(table) or len(set(targets)) != len(targets):
     raise ValueError(
-      f"Wuji Hand 2 {kind} names disagree with the task-name table: "
+      f"WUJI Hand 2 {kind} names disagree with the task-name table: "
       f"unmapped={sorted(set(present) - set(table))} absent={sorted(set(table) - set(present))} "
       f"duplicate_targets={sorted({t for t in targets if targets.count(t) > 1})}"
     )
@@ -214,7 +214,7 @@ def _apply_task_names(
   uncovered = [kind for kind in _UNCOVERED if getattr(spec, kind)]
   if uncovered:
     raise ValueError(
-      f"Wuji Hand 2 MJCF has {uncovered}; the task-name table does not cover them"
+      f"WUJI Hand 2 MJCF has {uncovered}; the task-name table does not cover them"
     )
   bodies = [body for body in spec.bodies if body.name != "world"]
   elements = {
@@ -232,13 +232,13 @@ def _apply_task_names(
     "collision_geom", [body.name for body in bodies], names["collision_geom"]
   )
   if any(geom.name for geom in spec.geoms):
-    raise ValueError("Wuji Hand 2 upstream geoms are expected to be unnamed")
+    raise ValueError("WUJI Hand 2 upstream geoms are expected to be unnamed")
   collision_geoms = []
   for body in bodies:
     collidable = [geom for geom in body.geoms if geom.contype or geom.conaffinity]
     if len(collidable) != 1:
       raise ValueError(
-        f"Wuji Hand 2 body {body.name!r} has {len(collidable)} collidable geoms; expected 1"
+        f"WUJI Hand 2 body {body.name!r} has {len(collidable)} collidable geoms; expected 1"
       )
     collision_geoms.append((collidable[0], names["collision_geom"][body.name]))
   for actuator in spec.actuators:
@@ -248,7 +248,7 @@ def _apply_task_names(
       or actuator.slidersite
     ):
       raise ValueError(
-        f"Wuji Hand 2 actuator {actuator.name!r} is not a plain joint actuator"
+        f"WUJI Hand 2 actuator {actuator.name!r} is not a plain joint actuator"
       )
     actuator.target = names["joint"][actuator.target]
   for exclude in spec.excludes:
@@ -287,7 +287,7 @@ def _apply_task_names(
   )
   if live != expected:
     raise ValueError(
-      f"Wuji Hand 2 references left dangling after renaming: live={live} expected={expected}"
+      f"WUJI Hand 2 references left dangling after renaming: live={live} expected={expected}"
     )
   return spec
 
@@ -328,7 +328,7 @@ def _palm_rooted_xml(xml_path: Path) -> str:
 def _load_upstream_spec(xml_path: Path) -> mujoco.MjSpec:
   if not xml_path.is_file():
     raise FileNotFoundError(
-      f"Wuji Hand 2 MJCF not found: {xml_path}. Fetch the wuji-description "
+      f"WUJI Hand 2 MJCF not found: {xml_path}. Fetch the wuji-description "
       "submodule with `git submodule update --init`."
     )
   spec = mujoco.MjSpec.from_string(_palm_rooted_xml(xml_path))
@@ -337,7 +337,7 @@ def _load_upstream_spec(xml_path: Path) -> mujoco.MjSpec:
   sensors = list(spec.sensors)
   if sorted(sensor.name for sensor in sensors) != sorted(_DROPPED_SENSORS):
     raise ValueError(
-      f"Wuji Hand 2 sensors {sorted(s.name for s in sensors)} differ from the "
+      f"WUJI Hand 2 sensors {sorted(s.name for s in sensors)} differ from the "
       f"dropped IMU sensors {sorted(_DROPPED_SENSORS)}"
     )
   for sensor in sensors:
@@ -346,14 +346,14 @@ def _load_upstream_spec(xml_path: Path) -> mujoco.MjSpec:
 
 
 def wuji_hand2_xml_path(hand_side: str = "right") -> Path:
-  """Return the Wuji Hand 2 MJCF path."""
+  """Return the WUJI Hand 2 MJCF path."""
   if hand_side != "right":
     raise ValueError(f"Unsupported hand_side '{hand_side}'. Only 'right' is supported.")
   return WUJI_HAND2_DESCRIPTION_DIR / "mjcf" / f"{hand_side}.xml"
 
 
 def wuji_hand2_mesh_dir(hand_side: str = "right") -> Path:
-  """Return the Wuji Hand 2 mesh directory."""
+  """Return the WUJI Hand 2 mesh directory."""
   if hand_side != "right":
     raise ValueError(f"Unsupported hand_side '{hand_side}'. Only 'right' is supported.")
   return WUJI_HAND2_DESCRIPTION_DIR / "meshes" / hand_side
@@ -374,7 +374,7 @@ def _get_spec(xml_path: Path) -> mujoco.MjSpec:
 
 
 def get_wuji_hand2_cfg(hand_side: str = "right") -> EntityCfg:
-  """Build the Wuji Hand 2 EntityCfg for the requested side."""
+  """Build the WUJI Hand 2 EntityCfg for the requested side."""
   from mjlab.actuator import XmlActuatorCfg
   from mjlab.entity import EntityArticulationInfoCfg, EntityCfg
 

@@ -206,7 +206,7 @@ def make_pen_spin_env_cfg() -> ManagerBasedRlEnvCfg:
     metrics={},
     terminations={},
     viewer=ViewerConfig(
-      # The Wuji Hand 2 wrist is fixed at z=0.5 m.  Looking near the ground
+      # The WUJI Hand 2 wrist is fixed at z=0.5 m.  Looking near the ground
       # frames only its shadow instead of the hand and pen.
       lookat=(0.0, 0.0, 0.5),
       distance=0.45,

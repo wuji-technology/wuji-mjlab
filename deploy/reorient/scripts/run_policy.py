@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Wuji Hand cube-reorient policy runner (process 2 of 3), gen1 + gen2."""
+"""WUJI Hand cube-reorient policy runner (process 2 of 3), gen1 + gen2."""
 from __future__ import annotations
 
 import argparse
@@ -158,7 +158,7 @@ def main() -> None:
     type=float,
     default=0.5,
     help="stop if the cube pose is older than this many seconds; 0 disables "
-         "(default: 0.5, matching the Wuji Hand 2 driver's joint-state fault timeout)",
+         "(default: 0.5, matching the WUJI Hand 2 driver's joint-state fault timeout)",
   )
   p.add_argument("--servo-hz", type=float, default=None)
   p.add_argument("--effort-limit", type=float, default=None)

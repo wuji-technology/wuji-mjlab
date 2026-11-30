@@ -29,14 +29,14 @@ wuji-mjlab is a three-layer stack. This repo holds the tasks and the deploy brid
 
 The reorient task is full SO(3) in-hand reorientation of a cube held by a downward-facing dexterous hand. The policy receives a target orientation in the palm's tag frame and rotates the cube in place until its orientation matches the goal within a hold window, without dropping it.
 
-The task design — MDP terms, reward shaping, and domain randomization — lives in the task package, separate from the robot binding. This split keeps the task reusable and the Wuji Hand binding thin.
+The task design — MDP terms, reward shaping, and domain randomization — lives in the task package, separate from the robot binding. This split keeps the task reusable and the WUJI Hand binding thin.
 
 | Module | Role |
 |---|---|
 | `reorient_env_cfg.py` | Thin assembler that exposes `make_reorient_env_cfg()` |
 | `reorient_terms.py` | Event, termination, reward, and DR builders — the task design lives here |
 | `reorient_constants.py` | Task-wide public constants (initial pose, tag-in-palm transform) |
-| `config/wuji_hand/` | Robot binding that wires the task design onto the 20-DoF Wuji Hand |
+| `config/wuji_hand/` | Robot binding that wires the task design onto the 20-DoF WUJI Hand |
 | `mdp/` | Observations, commands, and actions specific to reorientation |
 | `tooling/` | Importable, side-effect-free eval and ONNX-export core |
 

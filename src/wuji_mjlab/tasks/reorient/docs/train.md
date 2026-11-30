@@ -8,9 +8,9 @@ Complete [environment installation](../../../../../README.md#installation) first
 
 | Task ID | Hand / control rate |
 |---|---|
-| `WujiHand_Reorient` | Wuji Hand 1, right, 20 Hz |
-| `WujiHand2_Reorient` | Wuji Hand 2, right, 20 Hz baseline |
-| `WujiHand2_Reorient_50Hz` | Wuji Hand 2, right, 50 Hz, recommended |
+| `WujiHand_Reorient` | WUJI Hand 1, right, 20 Hz |
+| `WujiHand2_Reorient` | WUJI Hand 2, right, 20 Hz baseline |
+| `WujiHand2_Reorient_50Hz` | WUJI Hand 2, right, 50 Hz, recommended |
 
 ## Train
 
@@ -40,7 +40,7 @@ Use `--config your.yaml` to reuse a task and overrides; see `wuji_mjlab.utils.tr
 
 ## Playback
 
-Use the same task ID as training. The examples below use Wuji Hand 2 at 50 Hz:
+Use the same task ID as training. The examples below use WUJI Hand 2 at 50 Hz:
 
 Replace angle-bracket paths below with actual local files. Keep `params/agent.yaml` and `params/env.yaml` in the checkpoint run directory.
 
@@ -60,7 +60,7 @@ Use `--filename` to choose a relative ONNX filename. Keep the configuration expo
 ## Evaluation
 
 ```bash
-# Wuji Hand 2 evaluation requires --hand hand2; use --hand hand1 for Wuji Hand 1
+# WUJI Hand 2 evaluation requires --hand hand2; use --hand hand1 for WUJI Hand 1
 pixi run python -m wuji_mjlab.tasks.reorient.scripts.eval_success_rate "<path-to-policy.onnx>" --hand hand2
 
 # Headless evaluation with JSON results
@@ -95,11 +95,11 @@ pixi run python -m wuji_mjlab.tasks.reorient.scripts.view_task WujiHand2_Reorien
 - `reorient_terms.py` — task term builders.
 - `reorient_env_cfg.py` — environment configuration.
 - `reorient_constants.py` — task pose constants.
-- `config/wuji_hand/` — Wuji Hand 1 configuration.
+- `config/wuji_hand/` — WUJI Hand 1 configuration.
   - `env_cfgs.py` — environment configuration.
   - `rsl_rl/ppo.py` — PPO runner configuration.
   - `__init__.py` — task registration.
-- `config/wuji_hand2/` — Wuji Hand 2 configuration.
+- `config/wuji_hand2/` — WUJI Hand 2 configuration.
   - `env_cfgs.py` — environment and play configuration.
   - `hand2_constants.py` — rig injection, collision capsule overlay, actuator gains, and robot/cube initial-pose constants.
   - `rsl_rl/ppo.py` — PPO runner configuration.
@@ -123,8 +123,8 @@ pixi run python -m wuji_mjlab.tasks.reorient.scripts.view_task WujiHand2_Reorien
 
 **Env config**:
 - `make_reorient_env_cfg()` → `ManagerBasedRlEnvCfg` (robot-agnostic baseline)
-- `wuji_hand_reorient_env_cfg(play: bool = False)` → Wuji Hand hardware overlay
-- `wuji_hand2_reorient_env_cfg()` → Wuji Hand 2 hardware overlay
+- `wuji_hand_reorient_env_cfg(play: bool = False)` → WUJI Hand hardware overlay
+- `wuji_hand2_reorient_env_cfg()` → WUJI Hand 2 hardware overlay
 
 **RL config**:
 - `wuji_hand_reorient_ppo_runner_cfg()` → RSL-RL PPO runner cfg
@@ -140,9 +140,9 @@ When constructing a training-mode environment outside the runner, set `env.max_c
 
 **Registered task IDs** (see `config/wuji_hand/__init__.py` and
 `config/wuji_hand2/__init__.py`):
-- `WujiHand_Reorient` — Wuji Hand 1, right hand, 20 Hz
-- `WujiHand2_Reorient` — Wuji Hand 2, right hand, 20 Hz baseline
-- `WujiHand2_Reorient_50Hz` — Wuji Hand 2, right hand, 50 Hz deployment recipe
+- `WujiHand_Reorient` — WUJI Hand 1, right hand, 20 Hz
+- `WujiHand2_Reorient` — WUJI Hand 2, right hand, 20 Hz baseline
+- `WujiHand2_Reorient_50Hz` — WUJI Hand 2, right hand, 50 Hz deployment recipe
   (`decimation=2`)
 
 **Programmatic eval** (no CLI, useful for batch evaluation):

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Common Wuji Hand robot config helpers.
+"""Common WUJI Hand robot config helpers.
 
-The Wuji Hand 1 MJCF and meshes are read from the ``wuji-description``
+The WUJI Hand 1 MJCF and meshes are read from the ``wuji-description``
 submodule next to this package (``hand/body-with-soft``). ``_get_spec`` applies
 the task's edits to it at load time and leaves the files untouched.
 """
@@ -67,7 +67,7 @@ def update_assets(
 
 
 def wuji_hand_xml_path(hand_side: str = "right") -> Path:
-  """Return the Wuji Hand 1 MJCF path."""
+  """Return the WUJI Hand 1 MJCF path."""
   if hand_side != "right":
     raise ValueError(f"Unsupported hand_side '{hand_side}'. Only 'right' is supported.")
   return WUJI_HAND_DESCRIPTION_DIR / "mjcf" / f"{hand_side}_simplified.xml"
@@ -87,7 +87,7 @@ def _apply_task_edits(spec: mujoco.MjSpec) -> mujoco.MjSpec:
   """Apply the task's edits: options, contact defaults, names, sites, excludes."""
   if spec.modelname != _UPSTREAM_MODEL or spec.sites or spec.excludes:
     raise ValueError(
-      f"Wuji Hand 1 MJCF {spec.modelname!r} is not the upstream hand the task "
+      f"WUJI Hand 1 MJCF {spec.modelname!r} is not the upstream hand the task "
       "edits expect (model name, no sites, no excludes)"
     )
   spec.modelname = _TASK_MODEL
@@ -110,7 +110,7 @@ def _apply_task_edits(spec: mujoco.MjSpec) -> mujoco.MjSpec:
       or list(geom.solimp) != list(default.solimp)
       or geom.priority != default.priority
     ):
-      raise ValueError(f"Wuji Hand 1 geom on {geom.parent.name!r} sets its own contact")
+      raise ValueError(f"WUJI Hand 1 geom on {geom.parent.name!r} sets its own contact")
     if geom.group == default.group:
       geom.group = 3
     geom.friction = (0.7, 0.005, 0.0001)
@@ -130,7 +130,7 @@ def _apply_task_edits(spec: mujoco.MjSpec) -> mujoco.MjSpec:
   named = sorted(geom.name for geom in spec.geoms if geom.name)
   if named != sorted(_COLLISION_GEOMS):
     raise ValueError(
-      f"Wuji Hand 1 collision geoms {named} differ from {sorted(_COLLISION_GEOMS)}"
+      f"WUJI Hand 1 collision geoms {named} differ from {sorted(_COLLISION_GEOMS)}"
     )
 
   for body, pos in _TIP_SITES.items():
@@ -144,7 +144,7 @@ def _apply_task_edits(spec: mujoco.MjSpec) -> mujoco.MjSpec:
 def _get_spec(xml_path: Path) -> mujoco.MjSpec:
   if not xml_path.is_file():
     raise FileNotFoundError(
-      f"Wuji Hand 1 MJCF not found: {xml_path}. Fetch the wuji-description "
+      f"WUJI Hand 1 MJCF not found: {xml_path}. Fetch the wuji-description "
       "submodule with `git submodule update --init`."
     )
   spec = mujoco.MjSpec.from_file(str(xml_path))
@@ -153,7 +153,7 @@ def _get_spec(xml_path: Path) -> mujoco.MjSpec:
 
 
 def get_wuji_hand_cfg(hand_side: str = "right") -> EntityCfg:
-  """Build the Wuji Hand EntityCfg for the canonical mesh-palm + softbody-thumb XML."""
+  """Build the WUJI Hand EntityCfg for the canonical mesh-palm + softbody-thumb XML."""
   from mjlab.actuator import XmlActuatorCfg
   from mjlab.entity import EntityArticulationInfoCfg, EntityCfg
 

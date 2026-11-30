@@ -8,7 +8,7 @@
 | --- | --- |
 | Two pen bodies, end blocks and complete STEP assemblies | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) · `pen_spin/hardware/` |
 | Print projects and assembly CAD | `pen_spin/hardware/pen_heads.3mf`, `pen_shafts.3mf` and `pen_assembly.step` |
-| Shared Wuji Hand 2 mounting jig | `hardware/hand2/` in the same bundle |
+| Shared WUJI Hand 2 mounting jig | `hardware/hand2/` in the same bundle |
 | Pen tag configuration | [pen_tags.json](../../../../../deploy/pen_spin/config/pen_tags.json) |
 | Pen surface textures | [textures](../../../assets/objects/aruco_pen250/textures/) |
 | Pen bodies and tape wrapping | [Reference photo](images/pen-body-friction-options.webp) |
@@ -18,7 +18,7 @@ The bundle stores shared jigs in `hardware/`, with task resources in `reorient/`
 
 ## 1. Rig overview
 
-Prepare a right Wuji Hand 2, a rigid mount and baseplate, a 250 mm tagged pen, a wrist AprilTag, a Hikrobot camera and lens, a deployment computer and connecting cables. The photo shows the hand, mount, wrist tag and pen; the camera is outside this image.
+Prepare a right WUJI Hand 2, a rigid mount and baseplate, a 250 mm tagged pen, a wrist AprilTag, a Hikrobot camera and lens, a deployment computer and connecting cables. The photo shows the hand, mount, wrist tag and pen; the camera is outside this image.
 
 <p align="center">
   <img src="images/hand-pen-assembly.webp" width="720" alt="A hand attached to a baseplate and red mount, with a wrist AprilTag and tagged pen" />
