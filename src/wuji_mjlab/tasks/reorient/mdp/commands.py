@@ -52,7 +52,8 @@ class InHandReorientCommand(CommandTerm):
     self.goal_reach_count = torch.zeros(
       self.num_envs, dtype=torch.int32, device=self.device
     )
-
+    self.success_interval_sum = torch.zeros(self.num_envs, device=self.device)
+    self.success_interval_count = torch.zeros(self.num_envs, device=self.device)
     self.in_success_window = torch.zeros(
       self.num_envs, dtype=torch.bool, device=self.device
     )
@@ -128,6 +129,8 @@ class InHandReorientCommand(CommandTerm):
     self.hold_counter[env_ids] = 0
     self.goal_timer[env_ids] = 0
     self.goal_reach_count[env_ids] = 0
+    self.success_interval_sum[env_ids] = 0
+    self.success_interval_count[env_ids] = 0
     self.in_success_window[env_ids] = False
     self.window_timer[env_ids] = 0
     self._reward_window_timer[env_ids] = 0
@@ -167,6 +170,8 @@ class InHandReorientCommand(CommandTerm):
       just_succeeded, torch.zeros_like(hold_counter), hold_counter
     )
     self.goal_reach_count[selected] += just_succeeded.long()
+    self.success_interval_sum[selected] += goal_timer.float() * just_succeeded.float()
+    self.success_interval_count[selected] += just_succeeded.float()
 
     self._success_achieved[selected] = just_succeeded
 

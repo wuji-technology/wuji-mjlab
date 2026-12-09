@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
+import math
+
 import torch
 from mjlab.managers.manager_base import ManagerTermBase
 from mjlab.managers.scene_entity_config import SceneEntityCfg
@@ -349,3 +351,70 @@ class ObjectPoseCameraModel(ManagerTermBase):
     self._age = torch.minimum(age, self._history.current_length - 1).clamp_min(0)
 
     return _axis_points(env, self._history[self._age], self.command_name, bounded=True)
+
+
+class JointVelFiniteDifference(ManagerTermBase):
+  """Joint velocity as the deploy loop estimates it: position difference, low-passed.
+
+  The hand reports no velocity, so deploy/pen_spin/runtime/loop.py differences the
+  position over one control tick and smooths it with a first-order low-pass; this
+  term applies the same filter to the simulated position. A reset env restarts as
+  the deploy loop does: filter cleared, previous position set to the current one,
+  so what a reset writes never enters the difference.
+  """
+
+  def __init__(self, cfg, env):
+    super().__init__(env)
+    asset_cfg = cfg.params["asset_cfg"]
+    cutoff_hz = float(cfg.params["lowpass_cutoff_hz"])
+    dt = float(env.step_dt)
+    if not (cutoff_hz > 0.0 and dt > 0.0):
+      raise ValueError(f"cutoff and step_dt must be positive, got {cutoff_hz}, {dt}")
+    # deploy's LowPass: y = a * x + (1 - a) * y, a = dt / (dt + 1 / (2 pi fc)), with
+    # x the position difference over dt. The 1 / dt is folded into the gain.
+    alpha = dt / (dt + 1.0 / (2.0 * math.pi * cutoff_hz))
+    self._decay = 1.0 - alpha
+    self._gain = alpha / dt
+
+    ids = asset_cfg.joint_ids
+    # A list index is copied to the GPU on every call; a tensor index is not.
+    self._joint_ids = (
+      ids if isinstance(ids, slice) else torch.as_tensor(ids, device=env.device)
+    )
+    self._asset_name = asset_cfg.name
+    asset = env.scene[self._asset_name]
+    pos = asset.data.joint_pos[:, self._joint_ids]
+    self._prev_pos = pos.clone()
+    self._pos_step = torch.empty_like(pos)
+    self._vel = torch.zeros_like(pos)
+    self._default_vel = asset.data.default_joint_vel[:, self._joint_ids].clone()
+    self._fresh = torch.ones(env.num_envs, dtype=torch.bool, device=env.device)
+    self._seed_only = False
+
+  def reset(self, env_ids=None):
+    ids = slice(None) if env_ids is None else env_ids
+    self._fresh[ids] = True
+    # An explicit partial reset recomputes observations within the same control
+    # tick (see ObjectPoseCameraModel.reset); the envs left alone must not advance.
+    self._seed_only = (
+      not isinstance(ids, slice)
+      and len(ids) < self.num_envs
+      and not self._env.cfg.auto_reset
+    )
+
+  def __call__(self, env, **kwargs) -> torch.Tensor:
+    del kwargs  # every parameter was bound at construction
+    # The true position: the encoder bias DR is constant within an episode and
+    # cancels in the difference.
+    pos = env.scene[self._asset_name].data.joint_pos[:, self._joint_ids]
+    fresh = self._fresh.unsqueeze(-1)
+    torch.where(fresh, pos, self._prev_pos, out=self._prev_pos)
+    self._vel.masked_fill_(fresh, 0.0)
+    self._fresh.zero_()
+    if self._seed_only:
+      self._seed_only = False
+    else:
+      torch.sub(pos, self._prev_pos, out=self._pos_step)
+      self._vel.mul_(self._decay).add_(self._pos_step, alpha=self._gain)
+      self._prev_pos.copy_(pos)
+    return self._vel - self._default_vel

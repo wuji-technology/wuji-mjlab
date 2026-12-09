@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Wuji Hand reorient task registration."""
+"""WUJI Hand reorient task registration."""
 
 from mjlab.tasks.registry import register_mjlab_task
 

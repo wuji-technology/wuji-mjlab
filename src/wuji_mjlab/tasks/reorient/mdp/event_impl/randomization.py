@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import torch
-from mjlab.envs.mdp.dr.geom import _recompute_geom_bounds
 from mjlab.managers.event_manager import RecomputeLevel, requires_model_fields
 from mjlab.managers.scene_entity_config import SceneEntityCfg
 
+from wuji_mjlab.envs.mdp.events import (
+  randomize_geom_pos_uniform as randomize_geom_pos_uniform,
+)
+from wuji_mjlab.envs.mdp.events import (
+  randomize_geom_size_uniform as randomize_geom_size_uniform,
+)
 from wuji_mjlab.tasks.reorient.mdp._env_utils import resolve_env_ids
 
 _DEFAULT_ROBOT_CFG = SceneEntityCfg("robot")
@@ -26,33 +31,6 @@ def _get_default_field_values(
 
   values = default_field[entity_ids].unsqueeze(0)
   return values.expand((env_ids.numel(),) + values.shape[1:])
-
-
-@requires_model_fields("geom_size", "geom_rbound", "geom_aabb")
-def randomize_geom_size_uniform(
-  env,
-  env_ids,
-  asset_cfg: SceneEntityCfg = _DEFAULT_OBJECT_CFG,
-  scale_range: tuple[float, float] = (0.85, 1.15),
-) -> None:
-  env_ids = resolve_env_ids(env, env_ids)
-  if env_ids.numel() == 0:
-    return
-
-  asset = env.scene[asset_cfg.name]
-  geom_ids = asset.indexing.geom_ids[asset_cfg.geom_ids].long()
-  default_size = env.sim.get_default_field("geom_size")
-
-  scales = torch.empty(len(env_ids), 1, 1, device=env.device).uniform_(
-    float(scale_range[0]),
-    float(scale_range[1]),
-  )
-
-  env_grid, geom_grid = torch.meshgrid(env_ids, geom_ids, indexing="ij")
-  env.sim.model.geom_size[env_grid, geom_grid] = (
-    default_size[geom_ids].unsqueeze(0) * scales
-  )
-  _recompute_geom_bounds(env, env_ids.int(), asset_cfg)
 
 
 @requires_model_fields("body_mass", "body_inertia", recompute=RecomputeLevel.set_const)

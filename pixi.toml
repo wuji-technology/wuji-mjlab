@@ -1,10 +1,11 @@
 [workspace]
 name = "wuji-mjlab"
-version = "0.1.0"
-description = "Reinforcement learning and sim-to-real deployment for the Wuji Hand dexterous manipulation platform, built on mjlab and MuJoCo Warp."
+version = "2026.12.8"
+description = "Reinforcement learning and sim-to-real deployment for the WUJI Hand dexterous manipulation platform, built on mjlab and MuJoCo Warp."
 license = "Apache-2.0"
-channels = ["https://prefix.dev/conda-forge", "nvidia"]
-# glibc floor: wuji_sdk ships manylinux_2_34-only wheels; the solver needs glibc>=2.34.
+channels = ["https://prefix.dev/conda-forge"]
+# glibc floor 2.34: the default environment's bcrypt, cryptography and pynacl wheels (and
+# mlflow-sync's cryptography) are manylinux_2_34. wuji_sdk itself is manylinux_2_17.
 platforms = [{ platform = "linux-64", glibc = "2.34" }]
 
 [dependencies]
@@ -14,25 +15,21 @@ ruff = ">=0.6,<1"
 pre-commit = ">=3.6"
 libstdcxx-ng = ">=15.2.0,<16"
 
-[pypi-options]
-index-strategy = "unsafe-best-match"
-
 # The training stack. Only environments that list this feature install it, so
-# the pen-spin deploy environment stays free of torch and the CUDA libraries.
+# the deploy environments stay free of torch and the CUDA libraries.
 [feature.train.pypi-options]
-# PyTorch's CUDA 12.8 index is needed for Blackwell (sm_120/RTX 50) support.
-extra-index-urls = ["https://download.pytorch.org/whl/cu128"]
-# CPU-only/non-NVIDIA users can remove this index and fall back to the default torch wheel.
+no-build-isolation = ["wuji-mjlab"]
 
 [feature.train.pypi-dependencies]
 wuji-mjlab = { path = ".", editable = true }
+# WUJI Hand 2.2 MJCF and meshes; WUJI Hand 1 still comes from the wuji-description submodule.
+wuji-hand2-2-description = "==2026.11.26"
 mjlab = { version = "==1.6.0", extras = ["cu128"] }
 rsl-rl-lib = "==5.4.2"
-gym = "==0.26.2"
-omegaconf = ">=2.3.0"
-tensorboardX = ">=2.6.2"
 onnxruntime = ">=1.24.4, <2"
-torch = ">=2.7.0,<2.8"
+# Only the cu128 index may supply torch and torchvision: the PyPI wheels are built for CUDA 12.6 and lack Blackwell support.
+torch = { version = ">=2.7.0,<2.8", index = "https://download.pytorch.org/whl/cu128" }
+torchvision = { version = ">=0.22,<0.23", index = "https://download.pytorch.org/whl/cu128" }
 warp-lang = ">=1.14,<2"
 scipy = ">=1.15,<2"
 # pin <2: trimesh mesh.show() incompatible with pyglet 2.x (as of trimesh 4.12)
@@ -41,16 +38,30 @@ pyglet = ">=1.5,<2"
 [feature.train.tasks]
 train = { cmd = "python scripts/train/train_rsl_rl.py", description = "Train a task with rsl_rl (append --task and overrides)" }
 play = { cmd = "python scripts/play/play_rsl_rl.py", description = "Play/infer from rsl_rl checkpoint" }
-list-envs = { cmd = "python scripts/list_envs.py", description = "List Wuji tasks (pass --all to include upstream examples)" }
+list-envs = { cmd = "python scripts/list_envs.py", description = "List WUJI tasks (pass --all to include upstream examples)" }
 export-onnx = { cmd = "python -m wuji_mjlab.rl.onnx_export", description = "Export an rsl_rl checkpoint to <run dir>/policy.onnx (append <model_N.pt>)" }
-
 
 [environments]
 default = { features = ["train"], solve-group = "default" }
 # One environment per deploy task, named `<task>-deploy`, so their dependency
 # sets can diverge as tasks are added.
-reorient-deploy = { features = ["train", "reorient-deploy"], solve-group = "default" }
+reorient-deploy = { features = ["reorient-deploy"], solve-group = "default" }
 pen-spin-deploy = { features = ["pen-spin-deploy"], solve-group = "default" }
+# Optional MLflow logging environment; its own solve-group keeps MLflow out of the training resolution.
+mlflow-sync = { features = ["mlflow-sync"], no-default-feature = true, solve-group = "mlflow-sync" }
+
+# Local git-hook tooling (pre-commit + the hooks it runs). A dedicated
+# solve-group keeps this resolution independent of the training and deploy
+# environments.
+lint = { features = ["lint"], solve-group = "lint" }
+
+[feature.mlflow-sync.dependencies]
+python = "3.11.*"
+pytest = ">=9.0"
+
+[feature.mlflow-sync.pypi-dependencies]
+mlflow-skinny = "==3.16.1"
+tensorboard = "==2.20.0"
 
 [feature.reorient-deploy.pypi-dependencies]
 # The deploy library itself. Declared here rather than at the top level so it
@@ -60,18 +71,31 @@ opencv-contrib-python = ">=4.13,<5"
 pupil-apriltags = ">=1.0"
 pyzmq = ">=27.0"
 pyyaml = ">=6.0"
+wuji-hand2-2-description = "==2026.11.26"
+onnxruntime = ">=1.24.4, <2"
+mujoco = ">=3.3, <4"
+numpy = ">=2.0,<3"
+scipy = ">=1.15,<2"
+# The test suite builds ONNX graphs with onnx; the runtime itself needs only onnxruntime.
+onnx = ">=1.16,<2"
+trimesh = ">=4.12,<5"  # tools/view_release_cube.py
+pillow = ">=12.2,<13"  # trimesh drops the cube's tag texture without it
+# pin <2: trimesh mesh.show() incompatible with pyglet 2.x (as of trimesh 4.12)
+pyglet = ">=1.5,<2"
 wujihandpy = "==1.5.1"  # gen1 driver; lazy import keeps gen2 and --mock usable without it
-wuji_sdk = "==2026.7.2"  # gen2 driver; its manylinux_2_34 wheels require the workspace glibc floor, and lazy import keeps --mock usable
+wuji_sdk = "==2026.11.23"  # gen2 driver; its wheel is manylinux_2_17, so it adds no glibc floor; lazy import keeps --mock usable
 # Hikvision MVS is not on PyPI; deployment requires its vendor SDK to be installed separately.
 
 [feature.pen-spin-deploy.pypi-dependencies]
 wuji-pen-spin-deploy = { path = "deploy/pen_spin", editable = true }
+wuji-hand2-2-description = "==2026.11.26"
 onnxruntime = ">=1.24.4, <2"
 mujoco = ">=3.3, <4"
 pyzmq = ">=27.0"
 pyyaml = ">=6.0"
 opencv-contrib-python = ">=4.13,<5"
-wuji_sdk = "==2026.7.2"
+wuji_sdk = "==2026.11.23"
+# Hikvision MVS is not on PyPI; deployment requires its vendor SDK to be installed separately.
 
 # Task names live in one namespace per environment, so each deploy task gets its
 # own feature + environment and these short verbs stay reusable across tasks.
@@ -82,9 +106,29 @@ vision    = { cmd = "python deploy/reorient/scripts/cube_world_observer.py --pre
 play-real = { cmd = "python deploy/reorient/scripts/run_policy.py", description = "Run policy + stream targets to the hand (pass -- --gen N --hand H / --mock)" }
 render    = { cmd = "python deploy/reorient/scripts/render_viewer.py", description = "Passive mirror viewer: subscribes to cube/goal/joint ZMQ and animates the hand (no hardware); pass -- --gen N --hand H" }
 home      = { cmd = "python deploy/reorient/tools/home_check.py", description = "Drive all 20 joints to the cage home pose (gen selected via -- --gen N)" }
-check     = { cmd = "python deploy/reorient/tools/check_setup.py", description = "Preflight check: deps, SDKs, policy (gen selected via -- --gen N)" }
+check     = { cmd = "python deploy/reorient/tools/check_setup.py", description = "Preflight check: deps, SDKs, policy (requires -- --ckpt <policy.onnx>; gen selected via -- --gen N)" }
 
 [feature.pen-spin-deploy.tasks]
 pen-observer = { cmd = "python deploy/pen_spin/scripts/pen_world_observer.py --source camera", description = "Start the pen camera observer and publish pose on ZMQ:5555" }
 pen-sim = { cmd = "python deploy/pen_spin/scripts/pen_pose_viewer.py", description = "Start the standalone MuJoCo pen viewer" }
 pen-policy = { cmd = "python -m runtime", description = "After pen-observer: start real-hand policy control with the live MuJoCo mirror (pass --policy <policy.onnx> --motion <clip.npz>; --no-sim disables the mirror)" }
+
+# Local pre-commit hooks. Kept to conda-forge CLIs with no extra
+# dependencies; see .pre-commit-config.yaml for how each task
+# below is wired to a hook.
+[feature.lint.dependencies]
+pre-commit-hooks = ">=6.0,<7"
+codespell = ">=2.4,<3"
+
+[feature.lint.tasks]
+pre-commit-install = { cmd = "pre-commit install", description = "One-time per clone: register the git hooks from .pre-commit-config.yaml" }
+lock-check = { cmd = "pixi lock --check --dry-run", description = "Hook: fail if pixi.lock is out of sync with pixi.toml/pyproject.toml. --dry-run is required: bare --check writes a fix for an out-of-sync lock before reporting it" }
+ruff-check = { cmd = "ruff check --fix", description = "Hook: lint and auto-fix changed files in src/wuji_mjlab" }
+ruff-format-check = { cmd = "ruff format", description = "Hook: auto-format changed files in src/wuji_mjlab" }
+trailing-whitespace = { cmd = "trailing-whitespace-fixer", description = "Hook: strip trailing whitespace from changed files" }
+end-of-file-fixer = { cmd = "end-of-file-fixer", description = "Hook: ensure changed files end with exactly one newline" }
+check-yaml = { cmd = "check-yaml", description = "Hook: parse changed YAML files" }
+check-toml = { cmd = "check-toml", description = "Hook: parse changed TOML files" }
+check-added-large-files = { cmd = "check-added-large-files --maxkb=500", description = "Hook: block files over 500KB" }
+check-merge-conflict = { cmd = "check-merge-conflict", description = "Hook: block leftover merge-conflict markers" }
+codespell = { cmd = "codespell --skip='*.lock,*.gif' --ignore-words-list=unparseable", description = "Hook: spell-check changed files" }

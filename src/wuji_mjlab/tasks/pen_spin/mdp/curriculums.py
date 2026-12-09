@@ -8,8 +8,8 @@ from __future__ import annotations
 def linear_step_curriculum(
   env,
   env_ids,
-  total_env_steps: int = 400_000,
-  warmup_env_steps: int = 40_000,
+  warmup_frac: float,
+  full_frac: float,
 ) -> dict:
   """Disturbance progress: flat 0 during a warmup, then a linear ramp to 1.
 
@@ -18,20 +18,32 @@ def linear_step_curriculum(
   episode starts, so gating the disturbance on it couples the curriculum to the
   sampler. Here progress ignores performance entirely::
 
-    progress = clamp((step - warmup) / (total - warmup), 0, 1)
+    progress = clamp((step - warmup) / (full - warmup), 0, 1)
 
-    ``common_step_counter`` advances once per control step per rank. With the
-    Wuji Hand 2 production setting (40 steps/iteration and the configured
-    ``total_env_steps=240_000``), this holds the disturbance at zero for the
-    first 1_000 iterations and reaches full strength at iteration 6_000. The
-    dict shape (``value`` first) matches what ``get_curriculum_value`` reads for
-    the object wrench, fingertip bumps, action mask, and reset-state noise.
+  ``warmup`` and ``full`` are the fractions ``warmup_frac`` and ``full_frac`` of
+  ``env.max_common_steps``, the whole run's length: total iterations, counting
+  a resumed checkpoint's, times ``num_steps_per_env``. The schedule therefore
+  follows ``agent.max_iterations``.
+  ``common_step_counter`` advances once per control step per rank. With the
+  WUJI Hand 2 production setting (``warmup_frac=0.1``, ``full_frac=0.6``) and
+  4_000 iterations of 40 steps, the disturbance stays at zero for the first
+  400 iterations and reaches full strength at iteration 2_400. The dict shape
+  (``value`` first) matches what ``get_curriculum_value`` reads for the object
+  wrench, fingertip bumps, action mask, and reset-state noise.
   """
-  if warmup_env_steps >= total_env_steps:
+  if not 0.0 <= warmup_frac < full_frac <= 1.0:
     raise ValueError(
-      f"warmup_env_steps ({warmup_env_steps}) must be smaller than total_env_steps ({total_env_steps})"
+      f"need 0 <= warmup_frac < full_frac <= 1, got warmup_frac={warmup_frac} "
+      f"and full_frac={full_frac}"
     )
-  step = env.common_step_counter
-  span = float(total_env_steps - warmup_env_steps)
-  progress = min(max((step - warmup_env_steps) / span, 0.0), 1.0)
+  total_steps = getattr(env, "max_common_steps", None)
+  if total_steps is None:
+    raise ValueError(
+      "Set env.max_common_steps to max_iterations * num_steps_per_env "
+      "before the first reset; the disturbance ramp is a fraction of it."
+    )
+  total = max(float(total_steps), 1.0)
+  warmup = warmup_frac * total
+  span = (full_frac - warmup_frac) * total
+  progress = min(max((env.common_step_counter - warmup) / span, 0.0), 1.0)
   return {"value": progress, "progress": progress}

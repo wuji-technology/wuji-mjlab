@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Load the single fixed-wrist pen-spin policy contract."""
+"""Load the single fixed-wrist pen-spin policy contract and the hand gains shipped with it."""
 
 from __future__ import annotations
 
@@ -18,6 +18,9 @@ class Loaded:
     clip_lo: float
     clip_hi: float
     alpha: float
+    kp: np.ndarray
+    kd: np.ndarray
+    torque_limit: np.ndarray
 
     @property
     def obs_dim(self) -> int:
@@ -44,4 +47,7 @@ def load(policy_path: str, *, device: str = "cpu") -> Loaded:  # noqa: ARG001
         clip_lo=lo,
         clip_hi=hi,
         alpha=policy.action_ema_alpha,
+        kp=policy.kp,
+        kd=policy.kd,
+        torque_limit=policy.torque_limit,
     )

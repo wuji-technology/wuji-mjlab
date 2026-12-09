@@ -80,6 +80,7 @@ class SingleHandTrackingVisualizationCfg:
 @dataclass(kw_only=True)
 class SingleHandTrackingCommandCfg(CommandTermCfg):
   recipe_path: str = ""
+  clips_root: str = ""
   axis_point_radius_m: float = 0.10
   object_position_tanh_scale_m: float = 0.15
   trajectory_sampling_mode: str = "uniform"
@@ -165,7 +166,11 @@ class SingleHandTrackingCommand(CommandTerm):
         "first_frame_hold_s must be a finite (min, max) with 0 <= min <= max"
       )
 
-    (clip_set,) = resolve_recipe(cfg.recipe_path, verify_clip_hashes=True).clip_sets
+    (clip_set,) = resolve_recipe(
+      cfg.recipe_path,
+      clips_root=cfg.clips_root or None,
+      verify_clip_hashes=True,
+    ).clip_sets
     self.group = TrajectoryGroup.from_reader_data(
       SingleHandTrackingReader(clip_set, device=self.device).read()
     )

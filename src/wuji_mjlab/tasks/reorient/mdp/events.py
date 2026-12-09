@@ -8,6 +8,7 @@ from .event_impl.randomization import (
   randomize_body_inertia,
   randomize_body_mass_and_inertia,
   randomize_contact_params,
+  randomize_geom_pos_uniform,
   randomize_geom_size_uniform,
 )
 from .event_impl.reset import (
@@ -22,6 +23,7 @@ __all__ = [
   "randomize_body_inertia",
   "randomize_body_mass_and_inertia",
   "randomize_contact_params",
+  "randomize_geom_pos_uniform",
   "randomize_geom_size_uniform",
   "reset_disturbance_caches",
   "reset_joint_acc_cache",

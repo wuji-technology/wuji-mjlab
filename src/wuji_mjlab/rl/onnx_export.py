@@ -4,7 +4,12 @@
 
 Rebuilds the actor network and observation normalizer from a checkpoint
 ``state_dict`` without task registration or environment instantiation, then
-writes a single-file ONNX policy and derived ``config.json``.
+writes a single-file ONNX policy and derived ``config.json`` (named
+``<name>.onnx.config.json`` when the ONNX file is not ``policy.onnx``).
+
+A pen-spin run's ``config.json`` also carries the actuator gains; they are copied
+from the run's ``params/actuator_gains.yaml``, and a run without that file cannot
+be exported.
 
 Usage:
     python -m wuji_mjlab.rl.onnx_export path/to/model_10000.pt
@@ -13,7 +18,9 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import copy
 import json
+import math
 import os
 import re
 import sys
@@ -25,13 +32,26 @@ import onnxruntime as ort
 import torch
 import torch.nn as nn
 import yaml
+from rsl_rl.models import RNNModel
 from rsl_rl.modules import (
   MLP,
   EmpiricalNormalization,
   HeteroscedasticGaussianDistribution,
 )
+from rsl_rl.utils import resolve_callable
+from tensordict import TensorDict
+
+from wuji_mjlab.rl.actuator_gains import recorded_gain_config
 
 _ONNX_OPSET_VERSION = 13
+
+# resolve_callable imports and calls whatever params/agent.yaml names, so only
+# the distributions the tasks train with are accepted.
+_TRUSTED_DISTRIBUTION_CLASSES = (
+  "rsl_rl.modules:GaussianDistribution",
+  "rsl_rl.modules:HeteroscedasticGaussianDistribution",
+  "wuji_mjlab.tasks.pen_spin.config.wuji_hand2.rsl_rl.distribution:SoftplusGaussianDistribution",
+)
 
 
 class _StandaloneExporter(nn.Module):
@@ -99,6 +119,19 @@ def _infer_architecture_from_state_dict(state_dict: dict[str, Any]) -> dict[str,
   }
 
 
+def _trusted_distribution_name(distribution_cfg: Any) -> str:
+  """Return ``class_name`` of an agent.yaml ``distribution_cfg`` if it is trusted."""
+  name = (
+    distribution_cfg.get("class_name") if isinstance(distribution_cfg, dict) else None
+  )
+  if name not in _TRUSTED_DISTRIBUTION_CLASSES:
+    raise ValueError(
+      f"Unsupported distribution class: {name!r}. "
+      f"Supported: {', '.join(_TRUSTED_DISTRIBUTION_CLASSES)}."
+    )
+  return name
+
+
 def _build_architecture(
   agent_cfg: dict[str, Any] | None, state_dict: dict[str, Any]
 ) -> dict[str, Any]:
@@ -116,7 +149,7 @@ def _build_architecture(
       }
       dist_cfg = actor_cfg.get("distribution_cfg")
       if isinstance(dist_cfg, dict):
-        class_name = str(dist_cfg.get("class_name", ""))
+        class_name = _trusted_distribution_name(dist_cfg)
         if (
           "HeteroscedasticGaussianDistribution" in class_name
           or "SoftplusGaussianDistribution" in class_name
@@ -157,6 +190,149 @@ def _build_architecture(
   }
 
 
+def _build_recurrent_actor(
+  agent_cfg: dict[str, Any] | None, state_dict: dict[str, Any]
+) -> RNNModel | None:
+  """Strictly reconstruct a modern GRU actor without creating a training env."""
+  if any("memory_a.rnn" in key or "memory_s.rnn" in key for key in state_dict):
+    raise ValueError(
+      "Unsupported legacy recurrent checkpoint (memory_a/memory_s). "
+      "Standalone GRU export requires a modern RNNModel actor_state_dict."
+    )
+
+  actor_cfg = agent_cfg.get("actor", {}) if isinstance(agent_cfg, dict) else {}
+  if not isinstance(actor_cfg, dict):
+    actor_cfg = {}
+  class_name = actor_cfg.get("class_name", "RNNModel")
+  recurrent_classes = {
+    "RNNModel",
+    "rsl_rl.models:RNNModel",
+    "rsl_rl.models.rnn_model:RNNModel",
+  }
+  has_recurrent_state = any(
+    key.removeprefix("actor.").startswith("rnn.") for key in state_dict
+  )
+  if not (
+    has_recurrent_state
+    or actor_cfg.get("rnn_type") is not None
+    or actor_cfg.get("class_name") in recurrent_classes
+  ):
+    return None
+  if not actor_cfg:
+    raise ValueError(
+      "Modern recurrent export requires actor config in params/agent.yaml."
+    )
+  if class_name not in recurrent_classes:
+    raise ValueError(f"Unsupported recurrent actor class: {class_name!r}.")
+  rnn_type = str(actor_cfg.get("rnn_type", "")).lower()
+  if rnn_type != "gru":
+    raise ValueError(f"Only GRU recurrent export is supported, got {rnn_type!r}.")
+  for key, default in (("rnn_hidden_dim", 256), ("rnn_num_layers", 1)):
+    value = actor_cfg.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+      raise ValueError(f"{key} must be a positive integer, got {value!r}.")
+
+  if any(key.startswith("actor.rnn.") for key in state_dict):
+    actor_state = {
+      key.removeprefix("actor."): value
+      for key, value in state_dict.items()
+      if key.startswith("actor.")
+    }
+  else:
+    actor_state = state_dict
+  input_weight = actor_state.get("rnn.rnn.weight_ih_l0")
+  if not isinstance(input_weight, torch.Tensor) or input_weight.ndim != 2:
+    raise ValueError("Modern GRU checkpoint is missing rnn.rnn.weight_ih_l0.")
+  num_actor_obs = input_weight.shape[1]
+  head_output_dim = _infer_architecture_from_state_dict(actor_state)["actor_output_dim"]
+
+  kwargs = copy.deepcopy(actor_cfg)
+  kwargs.pop("class_name", None)
+  if kwargs.get("cnn_cfg") is None:
+    kwargs.pop("cnn_cfg", None)
+  kwargs["rnn_type"] = rnn_type
+  distribution_cfg = kwargs.get("distribution_cfg")
+  outputs_per_action = 1
+  if distribution_cfg is not None:
+    dist_name = _trusted_distribution_name(distribution_cfg)
+    dist_kwargs = copy.deepcopy(distribution_cfg)
+    del dist_kwargs["class_name"]
+    dist_class = resolve_callable(dist_name)
+    distribution = dist_class(1, **dist_kwargs)
+    input_dim = distribution.input_dim
+    outputs_per_action = (
+      input_dim if isinstance(input_dim, int) else math.prod(input_dim)
+    )
+  if head_output_dim % outputs_per_action:
+    raise ValueError(
+      f"Actor head width {head_output_dim} is incompatible with its distribution "
+      f"({outputs_per_action} outputs per action)."
+    )
+
+  obs_groups = agent_cfg.get("obs_groups", {"actor": ["policy"]})
+  actor_groups = obs_groups.get("actor") if isinstance(obs_groups, dict) else None
+  if (
+    not isinstance(actor_groups, (list, tuple))
+    or len(actor_groups) != 1
+    or not isinstance(actor_groups[0], str)
+  ):
+    raise ValueError(
+      "Standalone recurrent export requires exactly one actor observation group "
+      "in params/agent.yaml."
+    )
+  obs = TensorDict(
+    {actor_groups[0]: torch.zeros(1, num_actor_obs, dtype=torch.float32)},
+    batch_size=[1],
+  )
+  actor = RNNModel(
+    obs=obs,
+    obs_groups={"actor": list(actor_groups)},
+    obs_set="actor",
+    output_dim=head_output_dim // outputs_per_action,
+    **kwargs,
+  )
+  actor.load_state_dict(actor_state, strict=True)
+  return actor.float().eval()
+
+
+def _recurrent_config(actor: RNNModel) -> dict[str, Any]:
+  return {
+    "rnn_type": "gru",
+    "hidden_size": actor.rnn.rnn.hidden_size,
+    "num_layers": actor.rnn.rnn.num_layers,
+    "input_name": "h_in",
+    "output_name": "h_out",
+  }
+
+
+def _recurrent_episode_length_s(env_cfg: dict[str, Any] | None) -> float:
+  value = env_cfg.get("episode_length_s") if isinstance(env_cfg, dict) else None
+  if (
+    isinstance(value, bool)
+    or not isinstance(value, (int, float))
+    or not math.isfinite(value)
+    or value <= 0
+  ):
+    raise ValueError(
+      "GRU export requires a positive finite episode_length_s in params/env.yaml."
+    )
+  return float(value)
+
+
+def _verify_export(onnx_path: str) -> None:
+  print("\nVerification:")
+  session = ort.InferenceSession(onnx_path)
+  inputs = session.get_inputs()
+  for node in inputs:
+    print(f"  input:  {node.name} {node.shape} {node.type}")
+  for node in session.get_outputs():
+    print(f"  output: {node.name} {node.shape} {node.type}")
+  feeds = {node.name: np.zeros(node.shape, dtype=np.float32) for node in inputs}
+  actions = session.run(None, feeds)[0]
+  print(f"  zero-input actions: {actions.tolist()}")
+  print(f"  zero-input max|output|: {np.max(np.abs(actions)):.6f}")
+
+
 def _check_unsupported(
   state_dict: dict[str, Any], arch: dict[str, Any], agent_cfg: dict[str, Any] | None
 ) -> None:
@@ -164,8 +340,8 @@ def _check_unsupported(
   rnn_keys = [k for k in state_dict if "memory_a.rnn" in k or "memory_s.rnn" in k]
   if rnn_keys:
     raise ValueError(
-      "Recurrent policies (LSTM/GRU) are not supported by this script. "
-      "Use the training pipeline's built-in ONNX export instead."
+      "Unsupported legacy recurrent checkpoint (memory_a/memory_s). "
+      "Use a modern RNNModel actor_state_dict for standalone GRU export."
     )
 
   policy_cfg = agent_cfg.get("policy", {}) if isinstance(agent_cfg, dict) else {}
@@ -182,7 +358,10 @@ def _resolve_export_state_dict(checkpoint: dict[str, Any]) -> dict[str, Any]:
     return checkpoint["model_state_dict"]
   if isinstance(checkpoint.get("actor_state_dict"), dict):
     return checkpoint["actor_state_dict"]
-  if any(k.startswith("actor.") or k.startswith("mlp.") for k in checkpoint):
+  if any(
+    k.startswith(("actor.", "mlp.", "rnn.", "memory_a.", "memory_s."))
+    for k in checkpoint
+  ):
     return checkpoint
   raise KeyError(
     "Could not resolve actor state_dict from checkpoint. "
@@ -283,12 +462,14 @@ def _infer_control_config(env_cfg: dict[str, Any]) -> dict[str, Any]:
 
 
 def _build_config(run_dir: str, env_cfg: dict[str, Any] | None) -> dict[str, Any]:
-  """Build task-aware config.json from params/env.yaml."""
-  config: dict[str, Any] = {}
-
+  """Build task-aware config.json from params/env.yaml and the gain record."""
   if not isinstance(env_cfg, dict):
-    return config
+    raise ValueError(
+      f"Cannot build config.json for {run_dir}: "
+      "params/env.yaml is missing or could not be parsed"
+    )
 
+  config: dict[str, Any] = {}
   config.update(_infer_control_config(env_cfg))
 
   decimation = int(env_cfg.get("decimation", 5))
@@ -310,7 +491,21 @@ def _build_config(run_dir: str, env_cfg: dict[str, Any] | None) -> dict[str, Any
       if history_len is not None:
         config["history_len"] = history_len
 
+  if config.get("control_mode") == "reference_residual":
+    from wuji_mjlab.tasks.pen_spin.config.wuji_hand2.hand2_constants import (
+      RIGHT_FINGER_JOINT_NAMES,
+    )
+
+    config["joint_order"] = list(RIGHT_FINGER_JOINT_NAMES)
+    config.update(recorded_gain_config(run_dir, config["joint_order"]))
+
   return config
+
+
+def _config_path_for(onnx_path: str) -> str:
+  if os.path.basename(onnx_path) == "policy.onnx":
+    return os.path.join(os.path.dirname(onnx_path), "config.json")
+  return onnx_path + ".config.json"
 
 
 def main() -> None:
@@ -327,54 +522,65 @@ def main() -> None:
   run_dir = os.path.dirname(checkpoint_path)
   agent_cfg = _load_yaml(os.path.join(run_dir, "params", "agent.yaml"))
   env_cfg = _load_yaml(os.path.join(run_dir, "params", "env.yaml"))
+  config = _build_config(run_dir, env_cfg)
 
   print(f"Loading checkpoint: {checkpoint_path}")
   ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
   state_dict = _resolve_export_state_dict(ckpt)
 
-  arch = _build_architecture(agent_cfg, state_dict)
-  print("Inferred architecture:")
-  print(f"  num_actor_obs: {arch['num_actor_obs']}")
-  print(f"  hidden_dims:   {arch['hidden_dims']}")
-  print(f"  num_actions:   {arch['num_actions']}")
-  print(f"  activation:    {arch['activation']}")
-
-  _check_unsupported(state_dict, arch, agent_cfg)
-
-  norm_state = _extract_normalizer_state_dict(state_dict)
-  has_normalizer = bool(norm_state)
-  if has_normalizer:
-    normalizer = EmpiricalNormalization(arch["num_actor_obs"])
-    normalizer.load_state_dict(norm_state)
-    normalizer.eval()
-    print("  normalizer:    EmpiricalNormalization (loaded)")
+  recurrent_actor = _build_recurrent_actor(agent_cfg, state_dict)
+  if recurrent_actor is not None:
+    episode_length_s = _recurrent_episode_length_s(env_cfg)
+    exporter = recurrent_actor.as_onnx().eval()
+    dummy_input = exporter.get_dummy_inputs()
+    input_names = exporter.input_names
+    output_names = exporter.output_names
+    print(f"Recurrent architecture: {_recurrent_config(recurrent_actor)}")
   else:
-    normalizer = nn.Identity()
-    print("  normalizer:    Identity (none in checkpoint)")
+    arch = _build_architecture(agent_cfg, state_dict)
+    print("Inferred architecture:")
+    print(f"  num_actor_obs: {arch['num_actor_obs']}")
+    print(f"  hidden_dims:   {arch['hidden_dims']}")
+    print(f"  num_actions:   {arch['num_actions']}")
+    print(f"  activation:    {arch['activation']}")
 
-  actor = MLP(
-    input_dim=arch["num_actor_obs"],
-    output_dim=arch["actor_output_dim"],
-    hidden_dims=arch["hidden_dims"],
-    activation=arch["activation"],
-  )
-  actor_state = _extract_actor_mlp_state_dict(state_dict)
-  actor.load_state_dict(actor_state)
-  actor.eval()
+    _check_unsupported(state_dict, arch, agent_cfg)
 
-  if arch["state_dependent_std"]:
-    # A deterministic policy emits only the distribution mean.
-    actor = nn.Sequential(
-      actor,
-      HeteroscedasticGaussianDistribution(
-        arch["actor_output_dim"][1]
-      ).as_deterministic_output_module(),
+    norm_state = _extract_normalizer_state_dict(state_dict)
+    has_normalizer = bool(norm_state)
+    if has_normalizer:
+      normalizer = EmpiricalNormalization(arch["num_actor_obs"])
+      normalizer.load_state_dict(norm_state)
+      normalizer.eval()
+      print("  normalizer:    EmpiricalNormalization (loaded)")
+    else:
+      normalizer = nn.Identity()
+      print("  normalizer:    Identity (none in checkpoint)")
+
+    actor = MLP(
+      input_dim=arch["num_actor_obs"],
+      output_dim=arch["actor_output_dim"],
+      hidden_dims=arch["hidden_dims"],
+      activation=arch["activation"],
     )
-  exporter = _StandaloneExporter(normalizer, actor)
-  exporter.eval()
+    actor_state = _extract_actor_mlp_state_dict(state_dict)
+    actor.load_state_dict(actor_state)
+    actor.eval()
+
+    if arch["state_dependent_std"]:
+      actor = nn.Sequential(
+        actor,
+        HeteroscedasticGaussianDistribution(
+          arch["actor_output_dim"][1]
+        ).as_deterministic_output_module(),
+      )
+    exporter = _StandaloneExporter(normalizer, actor)
+    exporter.eval()
+    dummy_input = torch.zeros(1, arch["num_actor_obs"])
+    input_names = ["obs"]
+    output_names = ["actions"]
 
   onnx_path = os.path.join(run_dir, args.filename)
-  dummy_input = torch.zeros(1, arch["num_actor_obs"])
   print(f"\nExporting to: {onnx_path}")
   torch.onnx.export(
     exporter,
@@ -382,8 +588,8 @@ def main() -> None:
     onnx_path,
     export_params=True,
     opset_version=_ONNX_OPSET_VERSION,
-    input_names=["obs"],
-    output_names=["actions"],
+    input_names=input_names,
+    output_names=output_names,
     dynamic_axes={},
     dynamo=False,
   )
@@ -395,22 +601,12 @@ def main() -> None:
     os.remove(data_path)
     print("  Merged external data into single file")
 
-  print("\nVerification:")
-  session = ort.InferenceSession(onnx_path)
-  input_name = session.get_inputs()[0].name
-  output_name = session.get_outputs()[0].name
-  input_shape = session.get_inputs()[0].shape
-  output_shape = session.get_outputs()[0].shape
-  print(f"  input:  {input_name} {input_shape}")
-  print(f"  output: {output_name} {output_shape}")
+  _verify_export(onnx_path)
 
-  zero_input = np.zeros((1, arch["num_actor_obs"]), dtype=np.float32)
-  result = session.run([output_name], {input_name: zero_input})[0]
-  max_abs = np.max(np.abs(result))
-  print(f"  zero-input max|output|: {max_abs:.6f}")
-
-  config = _build_config(run_dir, env_cfg)
-  config_path = os.path.join(run_dir, "config.json")
+  if recurrent_actor is not None:
+    config["recurrent"] = _recurrent_config(recurrent_actor)
+    config["episode_length_s"] = episode_length_s
+  config_path = _config_path_for(onnx_path)
   with open(config_path, "w") as f:
     json.dump(config, f, indent=2)
   print(f"\nGenerated config: {config_path}")

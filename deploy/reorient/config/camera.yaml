@@ -7,9 +7,9 @@ roi:
   width: 1280
   height: 1024
 fast_roi:
-  offset_x: 208
-  offset_y: 8
-  width: 664
+  offset_x: 64
+  offset_y: 128
+  width: 712
   height: 608
 intrinsics:
   fx: 1694.09

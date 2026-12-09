@@ -64,7 +64,7 @@ def action_rate_combined(env) -> torch.Tensor:
 class normalized_joint_torques_l2:
   """Sum squared actual actuator torques / nominal XML torque limits.
 
-  Wuji Hand 2 has one gear-1 joint actuator per finger joint, so actuator_force is
+  WUJI Hand 2 has one gear-1 joint actuator per finger joint, so actuator_force is
   torque in N.m. The limits are the compiled model's nominal ones, so the penalty
   stays relative to the nominal under robot_effort_limits. Samples the last
   physics substep.
@@ -105,7 +105,7 @@ class normalized_joint_torques_l2:
 
 
 class sustained_overcurrent(normalized_joint_torques_l2):
-  """Penalize a joint that stays near its current limit, not one that touches it.
+  """Penalize a joint that stays near its torque limit, not one that touches it.
 
   Each joint carries a leaky integrator of its load ratio
   rho = |torque| / (this world's torque limit):

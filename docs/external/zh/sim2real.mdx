@@ -1,48 +1,51 @@
 ---
 title: Sim-to-real 部署
-description: 在真机 Wuji Hand 上运行训练好的 reorient 策略——软件管线、位姿估计调优、闭环控制与端到端冒烟测试。
+description: 在真机 WUJI Hand 上运行训练好的 reorient 策略——软件管线、位姿估计调优、闭环控制与端到端冒烟测试。
 ---
 
-部署桥在真机 Wuji Hand 上运行导出的 ONNX 策略。视觉模块通过 MVS SDK 直接读取相机，追踪一个锚定在手腕 AprilTag 世界坐标系上的 ArUco 标定 cube，把位姿通过 ZMQ 发布出去。`play_real` 进程订阅位姿、跑 ONNX 推理，把动作命令闭环下发到手部驱动。
+部署桥在真机 WUJI Hand 上运行导出的 ONNX 策略。视觉模块通过 MVS SDK 直接读取相机，追踪一个锚定在手腕 AprilTag 世界坐标系上、贴有 ArUco 标签的方块，把位姿通过 ZMQ 发布出去。`play-real` 进程订阅位姿、跑 ONNX 推理，把动作命令闭环下发到手部驱动。
 
 本页假设装置已搭建并标定。若未完成，先看[硬件搭建](../hardware)。
 
 <Callout type="info">
-  部署无需训练。从 [Releases](https://github.com/wuji-technology/wuji-mjlab/releases) 下载预训练的 `policy.onnx` 与 `policy_config.json`，把 `policy.onnx` 路径作为 `--ckpt` 传入。演示效果即来自该 release 策略。
+  部署无需训练。从 [Releases](https://github.com/wuji-technology/wuji-mjlab/releases/latest) 下载预训练的 `policy.onnx` 与 `config.json`，把 `policy.onnx` 路径作为 `--ckpt` 传入。演示效果即来自该 release 策略。
 </Callout>
 
 ## 管线
 
 ```text
 +-----------------+       +------------------+       +-------------------+
-| Camera + tags   | -MVS->| cube observer    | -ZMQ->| play_real         |
-| (aruco+apriltag)|       | (cube_world_     |       | (policy + control |
-|                 |       |  observer.py)    |       |  + viewer)        |
+| Camera + tags   | -MVS->| cube observer    | -ZMQ->| play-real         |
+| (aruco+apriltag)|       | (cube_world_     |       | (policy+control)  |
+|                 |       |  observer.py)    |       |                   |
 +-----------------+       +------------------+       +-------------------+
                                                               |
                                                               v
-                                                       +--------------+
-                                                       | WujiHandDriver
-                                                       | (real hardware)
-                                                       +--------------+
+                                                       +-----------------+
+                                                       | WujiHand1Driver |
+                                                       | WujiHand2Driver |
+                                                       | (real hardware) |
+                                                       +-----------------+
 ```
 
-`RealHandEnv` 继承 mjlab 的 `ManagerBasedRlEnv`，因此与训练相同的 observation 和 action manager 原封不动地生效，没有并行流水线。在 env 的 `step()` 内，动作下发到手部驱动，观测来自关节状态（经驱动）与 cube 位姿（经 observer 的 ZMQ）的组合。
+`play-real` 用 `ObsAssembler` 构造每步观测，输入是关节状态（经手部驱动读取）与 cube 位姿（经 ZMQ 从 observer 接收），并把关节目标经驱动写入手部。`--gen` 选择 `WujiHand1Driver` 或 `WujiHand2Driver`，二者都实现 `HandDriverBase`。
 
 ONNX 策略通过一个 loader 加载，它读取 sidecar JSON 中导出时捕获的控制模式参数（`action_scale`、`ema_alpha`、`warmup_time_s`、`control_mode`、`history_len`、`ctrl_dt`）。这让部署推理与产出该 ONNX 的仿真策略完全一致。
 
 ## 运行闭环
 
-完成硬件设置后，三个命令各自在独立终端按顺序运行。`home` 让手回零并保持默认姿态，直到按 Ctrl+C；启动 `play-real` 前先退出它，`play-real` 会自行再回零一次。`vision` 与 `play-real` 都会持续运行，不能共用一个终端。`home`、`play-real` 与 `render` 默认对应 Wuji Hand 2；使用 Wuji Hand 1 时在 `--hand right` 后加 `--gen 1`。
+完成硬件设置后，三个命令各自在独立终端按顺序运行。`home` 让手回零并保持默认姿态，直到按 Ctrl+C；启动 `play-real` 前先退出它，`play-real` 会自行再回零一次。`vision` 与 `play-real` 都会持续运行，不能共用一个终端。`home`、`play-real` 与 `render` 默认对应 WUJI Hand 2；使用 WUJI Hand 1 时在 `--hand right` 后加 `--gen 1`，且 `home` 不带 `--ckpt`。
 
 ```bash
 # 终端 1 —— 回零并保持；启动 play-real 前按 Ctrl+C 退出
-pixi run -e reorient-deploy home -- --hand right
+pixi run -e reorient-deploy home -- --hand right --ckpt <path-to.onnx>
 # 终端 2 —— cube observer，持续运行（OpenCV 预览）
 pixi run -e reorient-deploy vision
 # 终端 3 —— 闭环控制，持续运行
 pixi run -e reorient-deploy play-real -- --hand right --ckpt <path-to.onnx>
 ```
+
+WUJI Hand 2 只在 MIT_V2 下运行，要求主控与关节固件均为 3.1.0 或更高（[升级说明](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade)）。`home` 与 `play-real` 从 ONNX 策略旁的 `config.json` 读取逐关节增益与力矩上限，写入手后读回核对，全部一致才给手上电。`config.json` 缺少 `kp_nm_per_rad`、`kd_nm_s_per_rad` 或 `torque_limit_nm` 的 WUJI Hand 2 策略会被拒绝；请使用本 release 资源包中的策略，或用本 release 的代码训练并导出你自己的策略。
 
 ## 位姿估计调优
 
@@ -55,27 +58,20 @@ pixi run -e reorient-deploy play-real -- --hand right --ckpt <path-to.onnx>
 | `position_filter.alpha` | 0.8 | [0, 1] 范围的低通，1.0 表示不滤波 |
 | `pnp.reproj_threshold` | 6.0 px | 超过该阈值的拟合被丢弃，cube 进入 lost |
 
-`observer.yaml` 内嵌两套预设：
-
-- **Agile**（快速响应，噪声更大）：`process_noise: 0.5`、`measurement_noise: 0.1`、`alpha: 0.8`
-- **Smooth**（稳定，响应更慢）：`process_noise: 0.01`、`measurement_noise: 2.0`、`alpha: 0.2`
-
-随包默认是 agile 预设，也是训练策略部署时使用的配置。
-
 按现象调优：
 
-- Cube 静止时抖动——切换到 smooth 预设。
-- 快速翻转时位姿滞后——切换到 agile 预设。
-- Cube 反复跌入 lost——把 `pnp.reproj_threshold` 提高到约 8.0 px，并重新检查相机内参标定。若轴向显示异常，修改 `cube_tags.json` 的 `face_rotations` 或重贴对应面的 tag。
+- Cube 静止时抖动——降低 `rotation_filter.process_noise` 与 `position_filter.alpha`，或提高 `rotation_filter.measurement_noise`。
+- 快速翻转时位姿滞后——提高 `rotation_filter.process_noise` 与 `position_filter.alpha`，或降低 `rotation_filter.measurement_noise`。
+- Cube 反复跌入 lost——提高 `pnp.reproj_threshold`，并重新检查相机内参标定。若轴向显示异常，修改 `cube_tags.json` 的 `face_rotations` 或重贴对应面的 tag。
 
 ## 端到端冒烟测试
 
-按顺序走完以下五个检查点。若任何一步失败，先跳回对应设置章节再继续。使用 Wuji Hand 1 时，`home`、`render` 与 `play-real` 命令加 `--gen 1`。
+按顺序走完以下五个检查点。若任何一步失败，先跳回对应设置章节再继续。使用 WUJI Hand 1 时，`home`、`render` 与 `play-real` 命令加 `--gen 1`，`home` 不带 `--ckpt`。
 
 ### 步骤 1 — 让手回零
 
 ```bash
-pixi run -e reorient-deploy home -- --hand right
+pixi run -e reorient-deploy home -- --hand right --ckpt <path-to.onnx>
 ```
 
 预期：手部平滑移动到默认姿态，20 个关节都落入 home 位置 ±2° 内，打印 "holding at default pose"，之后保持该姿态直到按 Ctrl+C。手指抖动或硬卡停时，先停止控制并断开执行器电源、确认关节已去力，再拔插 USB 线重试。
@@ -137,10 +133,9 @@ pixi run -e reorient-deploy play-real -- --hand right --ckpt <path-to.onnx>
 | 现象 | 可能原因 | 解决方法 |
 |---|---|---|
 | 相机无法打开 | MVS SDK 未安装或 `MVS_PYTHON_PATH` 未设置 | 重做「Hikvision MVS SDK」一节，再运行一次导入冒烟测试 |
-| 手腕 AprilTag 一直检测不到 | 光照、标签 family、ID 或尺寸错 | 确认 AprilTag36h11、ID 0、48 mm，加强光照 |
+| 手腕 AprilTag 一直检测不到 | 光照、标签 family、ID 或尺寸错 | 确认 AprilTag36h11、ID 0、50.4 mm，加强光照 |
 | World Sampling 进度条一直不满 | 手腕标签太小或模糊 | 调位置使标签 ≥ 80 px 宽，重新对焦 |
 | Cube observer 频繁掉 cube | 重投影误差门触发 | 重做相机内参标定，用步骤 4 校验 `cube_tags.json` 面映射 |
 | 策略第一步就发散 | tag 朝向错配 | 修改 `cube_tags.json` 的 `face_rotations` 或重贴对应 tag |
-| Rollout 时手抖动 | `ctrl_dt` 策略侧与硬件侧不匹配 | 检查 ONNX sidecar 的 `ctrl_dt`，降低硬件低通截止频率 |
 
 想深入了解策略背后的任务设计，见[架构](../architecture)。

@@ -5,39 +5,25 @@
 from __future__ import annotations
 
 import argparse
+import math
 
-_SCALAR_GAINS = {"kp": float, "kd": float, "effort": float, "servo": float}
+from lib.config_loader import get_timing
 
 
-def parse_gains(spec: str) -> dict:
-    """Parse scalar and per-joint gain overrides."""
-    out: dict = {"kp_joint": {}, "kd_joint": {}, "effort_joint": {}}
-    for item in (s.strip() for s in spec.split(",")):
-        if not item:
-            continue
-        if "=" not in item:
-            raise argparse.ArgumentTypeError(f"--gains: expected k=v, got {item!r}")
-        key, val = (s.strip() for s in item.split("=", 1))
-        try:
-            fval = float(val)
-        except ValueError:
-            raise argparse.ArgumentTypeError(
-                f"--gains: {key}={val!r} is not a number"
-            ) from None
-        if key in _SCALAR_GAINS:
-            out[key] = fval
-        elif key.startswith(("kp.", "kd.", "effort.")):
-            kind, joint = key.split(".", 1)
-            out[f"{kind}_joint"][joint] = fval
-        else:
-            raise argparse.ArgumentTypeError(f"--gains: unknown key {key!r}")
-    return out
+def _positive_float(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number") from None
+    if not math.isfinite(value) or value <= 0:
+        raise argparse.ArgumentTypeError(f"must be finite and greater than 0, got {text}")
+    return value
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pen-spin-runtime",
-        description="Fixed-wrist pen-spin deployment for the Wuji Hand.",
+        description="Fixed-wrist pen-spin deployment for the WUJI Hand.",
     )
     source = parser.add_argument_group("release artifacts")
     source.add_argument("--policy", required=True, help="exported policy .onnx")
@@ -70,7 +56,8 @@ def build_parser() -> argparse.ArgumentParser:
     io.add_argument("--pen-axis-offset-m", type=float, default=0.0,
                     help="optional offset toward the pen A_top axis")
     io.add_argument("--jmode", default="neg90")
-    io.add_argument("--gains", type=parse_gains, default=parse_gains(""), metavar="K=V,...")
+    io.add_argument("--servo-hz", type=_positive_float, default=None, metavar="HZ",
+                    help="servo streaming rate in Hz (default: timing.servo_hz in config/control.yaml)")
     io.add_argument("--init-curl-deg", type=float, default=0.0, metavar="DEG")
     return parser
 
@@ -78,3 +65,8 @@ def build_parser() -> argparse.ArgumentParser:
 def resolve_sources(args) -> tuple[str, str]:
     """Return the explicit public release artifacts."""
     return args.policy, args.motion
+
+
+def resolve_servo_hz(args) -> float:
+    """The servo streaming rate: ``--servo-hz``, else ``timing.servo_hz`` of config/control.yaml."""
+    return args.servo_hz if args.servo_hz is not None else float(get_timing()["servo_hz"])

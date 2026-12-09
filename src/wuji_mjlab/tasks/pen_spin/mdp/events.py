@@ -103,6 +103,54 @@ def randomize_pen_dimensions(
   )
 
 
+@requires_model_fields("geom_solref", "geom_solimp")
+def randomize_contact_params_independent_damping(
+  env,
+  env_ids,
+  robot_cfg,
+  solref_timeconst_range,
+  solref_dampratio_range,
+  solimp_width_range,
+  solimp_dmin_range,
+):
+  """Scale solref timeconst, solref dampratio, solimp width and dmin independently.
+
+  MuJoCo's reference spring is k = d(r) / (dmax^2 timeconst^2 dampratio^2), so scaling
+  the damping ratio alone also scales the stiffness by 1 / dampratio^2. The timeconst
+  range here is the scale at the nominal damping ratio: the written timeconst is
+  divided by the damping-ratio scale, which leaves k = k_nominal / timeconst_scale^2
+  whatever the damping ratio.
+  """
+  if solref_dampratio_range[0] <= 0.0:
+    raise ValueError(f"damping-ratio scale must be positive: {solref_dampratio_range}")
+  env_ids = resolve_env_ids(env, env_ids)
+  if env_ids.numel() == 0:
+    return
+
+  asset = env.scene[robot_cfg.name]
+  geom_ids = asset.indexing.geom_ids[robot_cfg.geom_ids].long()
+  default_solref = env.sim.get_default_field("geom_solref")[geom_ids]
+  default_solimp = env.sim.get_default_field("geom_solimp")[geom_ids]
+  env_grid, geom_grid = torch.meshgrid(env_ids.long(), geom_ids, indexing="ij")
+
+  def draw(bounds):
+    return torch.empty(env_ids.numel(), 1, device=env.device).uniform_(*bounds)
+
+  timeconst_scale = draw(solref_timeconst_range)
+  dampratio_scale = draw(solref_dampratio_range)
+  width_scale = draw(solimp_width_range)
+  dmin_scale = draw(solimp_dmin_range)
+
+  solref = env.sim.model.geom_solref
+  solref[env_grid, geom_grid, 0] = (
+    default_solref[:, 0].unsqueeze(0) * timeconst_scale / dampratio_scale
+  )
+  solref[env_grid, geom_grid, 1] = default_solref[:, 1].unsqueeze(0) * dampratio_scale
+  solimp = env.sim.model.geom_solimp
+  solimp[env_grid, geom_grid, 0] = default_solimp[:, 0].unsqueeze(0) * dmin_scale
+  solimp[env_grid, geom_grid, 2] = default_solimp[:, 2].unsqueeze(0) * width_scale
+
+
 def reset_to_reference_state(
   env,
   env_ids,
@@ -221,6 +269,9 @@ class apply_object_disturbance_wrench:
     self._phase_time_left = torch.zeros(self._num_envs, device=self._device)
     self._decay_rate = torch.ones(self._num_envs, device=self._device)
     self._gravity_mag = _gravity_magnitude(env)
+    self._all_env_ids = torch.arange(self._num_envs, device=self._device)
+    self._shaft_unit = torch.zeros(shape, device=self._device)
+    self._shaft_unit[..., PEN_SHAFT_AXIS] = 1.0
 
   def __call__(
     self,
@@ -298,7 +349,7 @@ class apply_object_disturbance_wrench:
       )
 
     force_out = self._force.clone()
-    torque_out = self._torque.clone()
+    torque_out = self._clamp_shaft_torque(env, asset, angular_accel)
     if warmup_mask.any():
       ids = warmup_mask.nonzero(as_tuple=False).squeeze(-1)
       force_out[ids] = 0.0
@@ -318,6 +369,26 @@ class apply_object_disturbance_wrench:
     self._phase_active[idx] = False
     self._phase_time_left[idx] = 0.0
     self._decay_rate[idx] = 1.0
+
+  def _clamp_shaft_torque(self, env, asset, angular_accel: float) -> torch.Tensor:
+    """Torque to write, its shaft component limited to ``I_shaft * angular_accel``.
+
+    A pulse torque is a world-frame vector fixed at pulse start while the pen turns
+    under it. A torque that was transverse then (I ~1e-4 kg m^2) projects onto the
+    shaft once the pen tilts, where I is ~1e-6, so the intended angular acceleration
+    grows 10-70x and spins the pen up until the integrator diverges. The shaft is
+    principal axis ``PEN_SHAFT_AXIS`` (the inertia DR writes the axial moment there);
+    the transverse part is untouched.
+    """
+    ids = self._all_env_ids
+    inertia = self._selected_body_field(env, ids, "body_inertia")
+    iquat = self._selected_body_field(env, ids, "body_iquat")
+    world_quat = asset.data.body_link_quat_w[:, self._body_ids]
+    shaft = quat_apply(quat_mul(world_quat, iquat), self._shaft_unit)
+    along = (self._torque * shaft).sum(-1, keepdim=True)
+    limit = inertia[..., PEN_SHAFT_AXIS : PEN_SHAFT_AXIS + 1] * angular_accel
+    clamped = torch.minimum(torch.maximum(along, -limit), limit)
+    return self._torque + (clamped - along) * shaft
 
   def _random_unit_dirs(self, count: int, device) -> torch.Tensor:
     direction = torch.randn((count, self._num_bodies, 3), device=device)

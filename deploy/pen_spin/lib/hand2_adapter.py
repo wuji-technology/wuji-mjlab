@@ -1,28 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Hand driver facade over ``wuji_sdk`` for Wuji Hand 2.
+"""Hand driver facade over ``wuji_sdk`` for WUJI Hand 2, driven in MIT_V2.
 
 The adapter exposes one stable 20-joint surface to the runtime. The method
 names below are the SDK-facing contract:
 
-    Hand2Compat()
-      .write_joint_effort_limit(a)
-      .read_joint_upper_limit() (5,4)    <- config/control.yaml joint_limits
+    Hand2Compat(kp=, kd=, torque_limit=)
+      .read_joint_upper_limit() (5,4)    <- hand MJCF joint ranges
       .read_joint_lower_limit() (5,4)       (hand.xml-consistent, so the
       .read_joint_actual_position() (5,4)    SDK<->MuJoCo identity check holds)
       .write_joint_enabled(bool)
       .realtime_controller(...) ctx      ~ ctrl.get_joint_actual_position()
                                            ctrl.set_joint_target_position(5x4)
 
-The SDK state IDs map to the same finger-major order as the shared MJCF;
-commands stream position targets through the SDK's impedance controller.
+The hand runs in the SDK's MIT_V2 control mode only, which needs firmware 3.1.0
+or newer. ``kp`` (N*m/rad), ``kd`` (N*m*s/rad) and ``torque_limit`` (N*m) are
+per-joint 20-vectors in finger-major order. They are written while the joints
+are disabled and read back before every enable.
 
-There is no command-side low-pass filter: smoothing is the MIT impedance
+The SDK state IDs map to the same finger-major order as the shared MJCF;
+commands stream position targets through the SDK's joint command stream.
+
+There is no command-side low-pass filter: smoothing is the position gains
 (kp/kd) plus the servo-thread interpolation below.
 """
 
 from __future__ import annotations
 
+import math
+import re
 import threading
 import time
 
@@ -30,13 +36,63 @@ import numpy as np
 
 from lib.config_loader import get_joint_limits
 
-DEFAULT_KP = 20.0
-DEFAULT_KD = 0.1
-
 # Commands faster than the firmware loop overwrite its target latch.
 DEFAULT_SERVO_HZ = 1000.0
 # The runtime must override this fallback with its control period to avoid interrupted ramps.
 DEFAULT_INTERP_S = 0.05
+
+NUM_JOINTS = 20
+_MIN_FIRMWARE = (3, 1, 0)
+_FIRMWARE_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+_FIRMWARE_UPGRADE_URL = "https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade"
+# Same tolerance as the SDK's MIT_V2 example when it compares read-back values.
+_READBACK_REL_TOL = 1e-4
+_READBACK_ABS_TOL = 1e-6
+# status_word.ext_state of an enabled joint: the SDK's MIT_V2 example waits for
+# every joint to report it after enable().
+_EXT_STATE_ENABLED = 2
+_ENABLE_TIMEOUT_S = 5.0
+
+
+def _joint_name(index: int) -> str:
+    return f"finger{index // 4 + 1}_joint{index % 4 + 1}"
+
+
+def _joint_index(nid: int) -> int | None:
+    """Flat finger-major joint index of a firmware stream nid, None for non-joints."""
+    finger, joint = divmod(nid - 1, 5)  # nid is 1-based, stride 5 per finger
+    return finger * 4 + joint if joint < 4 and 0 <= finger < 5 else None
+
+
+def _gain_vector(name: str, value) -> np.ndarray:
+    vector = np.asarray(value, dtype=np.float64)
+    if vector.shape != (NUM_JOINTS,) or not (np.isfinite(vector) & (vector > 0)).all():
+        raise ValueError(
+            f"{name} must be {NUM_JOINTS} finite positive values (finger-major), "
+            f"got shape {vector.shape}"
+        )
+    return vector.copy()
+
+
+def _check_firmware(version) -> None:
+    text = str(version)
+    match = _FIRMWARE_VERSION.search(text)
+    minimum = ".".join(map(str, _MIN_FIRMWARE))
+    if match is None:
+        found = f"cannot read a firmware version from {text!r}"
+    elif tuple(int(part) for part in match.groups()) < _MIN_FIRMWARE:
+        found = f"hand firmware {text!r} is older than {minimum}"
+    else:
+        return
+    raise RuntimeError(
+        f"{found}. This release drives WUJI Hand 2 in MIT_V2 only, which needs "
+        f"firmware {minimum} or newer; upgrade the hand: {_FIRMWARE_UPGRADE_URL}"
+    )
+
+
+def _summarize(items: list[str], limit: int = 8) -> str:
+    shown = "; ".join(items[:limit])
+    return shown + (f"; ... (+{len(items) - limit} more)" if len(items) > limit else "")
 
 
 class _Hand2Controller:
@@ -65,28 +121,55 @@ class _ControllerContext:
 
 
 class Hand2Compat:
-    """Wuji Hand 2 over wuji_sdk — the only supported hand."""
+    """WUJI Hand 2 over wuji_sdk in MIT_V2 — the only supported hand and control mode.
+
+    Construction connects, requires firmware 3.1.0 or newer with all 20 joints
+    online, and leaves the joints disabled with kp / kd / torque_limit written and
+    read back. Any failure after the connection disables the hand and disconnects
+    before it propagates.
+    """
 
     def __init__(
         self,
         serial_number: str | None = None,
-        kp: float = DEFAULT_KP,
-        kd: float = DEFAULT_KD,
+        *,
+        kp,
+        kd,
+        torque_limit,
         servo_hz: float = DEFAULT_SERVO_HZ,
         interp_s: float = DEFAULT_INTERP_S,
-        # Per-joint kp overrides on top of the global (kp, kd):
-        # {flat_idx: kp} with flat_idx = finger*4 + joint_within_finger
-        # (finger1..5 × joint1..4, e.g. finger5_joint2 -> 4*4+1 = 17).
-        # The device mit_params resource is natively a 20-element array.
-        kp_overrides: dict | None = None,
-        # Per-joint kd overrides, same {flat_idx: kd} indexing as kp_overrides.
-        kd_overrides: dict | None = None,
-        # Per-joint effort-limit (A) overrides on top of the global scalar
-        # set via write_joint_effort_limit; same {flat_idx: amps} indexing.
-        # effort_limit().set is polymorphic: scalar = all 20, list[20] =
-        # per-joint (flat finger-major scan order, same as mit_params).
-        effort_overrides: dict | None = None,
     ):
+        self._kp = _gain_vector("kp", kp)
+        self._kd = _gain_vector("kd", kd)
+        self._torque_limit = _gain_vector("torque_limit", torque_limit)
+        self._pub = None
+        self._enabled = False
+        self._subs: list = []
+
+        # Servo-thread state (all under _servo_lock).
+        self._servo_hz = float(servo_hz)
+        self._interp_s = float(interp_s)
+        self._servo_lock = threading.Lock()
+        self._servo_thread: threading.Thread | None = None
+        self._servo_stop = threading.Event()
+        self._servo_sent = 0
+        self._servo_t0 = 0.0
+        self._seg_start: np.ndarray | None = None  # interp segment origin
+        self._seg_target: np.ndarray | None = None
+        self._seg_t0 = 0.0
+        self._cmd: np.ndarray | None = None  # last streamed command
+
+        # Deploy-side joint limits (read from the hand MJCF, gen-2 values).
+        lims = get_joint_limits()  # (20, 2) [lower, upper]
+        self._lower = lims[:, 0].reshape(5, 4).copy()
+        self._upper = lims[:, 1].reshape(5, 4).copy()
+
+        self._latest = np.zeros(20, dtype=np.float64)
+        self._got_state = False
+        # (frames received, ext_state per joint of the latest frame); one tuple so
+        # the main thread reads a consistent pair while the SDK thread replaces it.
+        self._diagnostics: tuple[int, list[int | None]] = (0, [None] * NUM_JOINTS)
+
         import wuji_sdk  # lazy: keep --no-hardware / --sim runnable without the SDK
 
         self._sdk = wuji_sdk
@@ -97,7 +180,7 @@ class Hand2Compat:
             devs = self._mgr.scan()
             if len(devs) == 0:
                 raise RuntimeError(
-                    "no Wuji hand found on the bus (USB/UDP) — is the hand "
+                    "no WUJI hand found on the bus (USB/UDP) — is the hand "
                     "powered on and on this host's network/USB?"
                 )
             if len(devs) > 1:
@@ -115,58 +198,14 @@ class Hand2Compat:
             sn=sn, device_name="wuji_hand_2", options=opts
         )
         print(f"[hand2] connected: {self._hand.serial_number}")
-        n_online = self._hand.online_joints_count().get()
-        if n_online == 0:
-            raise RuntimeError(f"hand {sn}: no joints online")
-        print(f"[hand2] joints online: {n_online}")
-
-        self._kp, self._kd = float(kp), float(kd)
-        self._kp_overrides = {int(k): float(v)
-                              for k, v in (kp_overrides or {}).items()}
-        self._kd_overrides = {int(k): float(v)
-                              for k, v in (kd_overrides or {}).items()}
-        self._effort_overrides = {int(k): float(v)
-                                  for k, v in (effort_overrides or {}).items()}
-        self._effort_limit_a = 0.5  # overwritten by write_joint_effort_limit
-        self._pub = None
-        self._enabled = False
-
-        # Servo-thread state (all under _servo_lock).
-        self._servo_hz = float(servo_hz)
-        self._interp_s = float(interp_s)
-        self._servo_lock = threading.Lock()
-        self._servo_thread: threading.Thread | None = None
-        self._servo_stop = threading.Event()
-        self._servo_sent = 0
-        self._servo_t0 = 0.0
-        self._seg_start: np.ndarray | None = None  # interp segment origin
-        self._seg_target: np.ndarray | None = None
-        self._seg_t0 = 0.0
-        self._cmd: np.ndarray | None = None  # last streamed command
-
-        # Deploy-side joint limits (control.yaml == hand.xml, gen-2 values).
-        lims = get_joint_limits()  # (20, 2) [lower, upper]
-        self._lower = lims[:, 0].reshape(5, 4).copy()
-        self._upper = lims[:, 1].reshape(5, 4).copy()
-
-        self._latest = np.zeros(20, dtype=np.float64)
-        self._got_state = False
-        self._sub = self._hand.joint_states().subscribe_with_callback(
-            self._on_state
-        )
-        # Refuse to move blind: interpolations start from the true pose.
-        t0 = time.monotonic()
-        while not self._got_state:
-            if time.monotonic() - t0 > 2.0:
-                raise RuntimeError(
-                    "no joint_states frame within 2s of connecting"
-                )
-            time.sleep(0.02)
-
-    def write_joint_effort_limit(self, amps: float) -> None:
-        self._effort_limit_a = float(amps)
-        if self._enabled:
-            self._apply_effort_limit()
+        try:
+            self._configure(sn)
+        except BaseException:
+            try:
+                self.close()
+            except Exception as exc:  # noqa: BLE001 — the start-up failure is the one to report
+                print(f"[hand2] cleanup after the failed start-up also failed: {exc}")
+            raise
 
     def read_joint_upper_limit(self) -> np.ndarray:
         return self._upper.copy()
@@ -200,74 +239,124 @@ class Hand2Compat:
         except Exception:
             pass
         try:
-            self._sub.close()
+            for sub in self._subs:
+                sub.close()
         finally:
             self._mgr.disconnect_all()
 
     # ---- internals -----------------------------------------------------
 
-    def _apply_effort_limit(self) -> list[tuple[str, int, float, float | None]]:
-        """Write the current limit: global scalar, or per-joint list[20]
-        merged with overrides. Returns the overrides whose read-back did not
-        land (get() returns None for offline joints)."""
-        if not self._effort_overrides:
-            self._hand.effort_limit().set(self._effort_limit_a)
-            return []
-        self._hand.effort_limit().set(
-            [self._effort_overrides.get(i, self._effort_limit_a)
-             for i in range(20)]
+    def _configure(self, sn: str) -> None:
+        """Firmware and online checks, MIT_V2 parameters, then the state streams."""
+        _check_firmware(self._hand.firmware_version().get())
+        n_online = self._hand.online_joints_count().get()
+        if n_online != NUM_JOINTS:
+            raise RuntimeError(
+                f"hand {sn}: {n_online}/{NUM_JOINTS} joints online — MIT_V2 needs all {NUM_JOINTS}"
+            )
+        print(f"[hand2] joints online: {n_online}")
+
+        # The control mode can only change while the joints are disabled.
+        self._hand.disable()
+        self._hand.control_mode().set(self._sdk.ControlMode.MitV2)
+        MitParam = self._sdk.MitParam
+        self._hand.mit_params().set(
+            [MitParam(float(p), float(d)) for p, d in zip(self._kp, self._kd)]
         )
-        back = self._hand.effort_limit().get()
+        self._hand.effort_limit().set([float(t) for t in self._torque_limit])
+        self._verify_params()
+
+        self._subs.append(
+            self._hand.joint_states().subscribe_with_callback(self._on_state)
+        )
+        self._subs.append(
+            self._hand.joint_diagnostics().subscribe_with_callback(self._on_diagnostics)
+        )
+        # Refuse to move blind: interpolations start from the true pose.
+        t0 = time.monotonic()
+        while not self._got_state:
+            if time.monotonic() - t0 > 2.0:
+                raise RuntimeError(
+                    "no joint_states frame within 2s of connecting"
+                )
+            time.sleep(0.02)
+
+    def _verify_params(self) -> None:
+        """Compare what the device holds against kp / kd / torque_limit.
+
+        MIT_V2 gains reset to 0 when the hand reboots, so this runs again before
+        every enable rather than trusting the values written at construction.
+        """
+        gains = self._hand.mit_params().get()
+        limits = self._hand.effort_limit().get()
+        if len(gains) != NUM_JOINTS or len(limits) != NUM_JOINTS:
+            raise RuntimeError(
+                f"[hand2] MIT_V2 read-back has {len(gains)} gains and {len(limits)} "
+                f"torque limits, expected {NUM_JOINTS} of each; motors NOT enabled"
+            )
         mismatches = []
-        for i, want in sorted(self._effort_overrides.items()):
-            got = None if back[i] is None else float(back[i])
-            ok = got is not None and abs(got - want) < 1e-3
-            print(f"[hand2] effort override joint[{i}] "
-                  f"(finger{i // 4 + 1}_joint{i % 4 + 1}): "
-                  f"{'offline' if got is None else f'{got:g}A'} "
-                  f"({'OK' if ok else 'MISMATCH!'})")
-            if not ok:
-                mismatches.append(("effort", i, want, got))
-        return mismatches
+        for i in range(NUM_JOINTS):
+            gain = gains[i]
+            for what, want, got in (
+                ("kp", self._kp[i], None if gain is None else gain.kp),
+                ("kd", self._kd[i], None if gain is None else gain.kd),
+                ("torque_limit", self._torque_limit[i], limits[i]),
+            ):
+                if got is None or not math.isclose(
+                    got, want, rel_tol=_READBACK_REL_TOL, abs_tol=_READBACK_ABS_TOL
+                ):
+                    shown = "None" if got is None else f"{got:g}"
+                    mismatches.append(
+                        f"{_joint_name(i)} {what} target={want:g} readback={shown}"
+                    )
+        if mismatches:
+            raise RuntimeError(
+                "[hand2] MIT_V2 read-back mismatch, motors NOT enabled: "
+                + _summarize(mismatches)
+            )
+
+    def _wait_joints_enabled(self) -> None:
+        frames_before = self._diagnostics[0]
+        deadline = time.monotonic() + _ENABLE_TIMEOUT_S
+        while True:
+            frames, states = self._diagnostics
+            # Frames from before enable() returned may still show the joints as
+            # they were then, e.g. enabled by the previous cycle, so they do not count.
+            if frames > frames_before and all(s == _EXT_STATE_ENABLED for s in states):
+                return
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.01)
+        if frames == frames_before:
+            raise RuntimeError(
+                f"[hand2] no joint_diagnostics frame within {_ENABLE_TIMEOUT_S:g}s of enable()"
+            )
+        pending = [
+            f"{_joint_name(i)} ({'absent from the frame' if s is None else f'ext_state={s}'})"
+            for i, s in enumerate(states)
+            if s != _EXT_STATE_ENABLED
+        ]
+        raise RuntimeError(
+            f"[hand2] joints not enabled within {_ENABLE_TIMEOUT_S:g}s "
+            f"(ext_state must be {_EXT_STATE_ENABLED}): " + _summarize(pending)
+        )
 
     def _ensure_enabled(self) -> None:
         if self._enabled:
             return
-        mismatches = self._apply_effort_limit()
-        if self._kp_overrides or self._kd_overrides:
-            # Per-joint array write: global (kp, kd) everywhere, kp / kd
-            # swapped on the override indices. Read-back verifies the write landed.
-            MP = self._sdk.MitParam
-            arr = [MP(self._kp_overrides.get(i, self._kp),
-                      self._kd_overrides.get(i, self._kd))
-                   for i in range(20)]
-            self._hand.mit_params().set(arr)
-            back = self._hand.mit_params().get()
-            for name, overrides in (("kp", self._kp_overrides),
-                                    ("kd", self._kd_overrides)):
-                for i, want in sorted(overrides.items()):
-                    raw = None if back[i] is None else getattr(back[i], name)
-                    got = None if raw is None else float(raw)
-                    ok = got is not None and abs(got - want) < 1e-3
-                    print(f"[hand2] {name} override joint[{i}] "
-                          f"(finger{i // 4 + 1}_joint{i % 4 + 1}): "
-                          f"{name}={'offline' if got is None else f'{got:g}'} "
-                          f"({'OK' if ok else 'MISMATCH!'})")
-                    if not ok:
-                        mismatches.append((name, i, want, got))
-        else:
-            self._hand.mit_params().set((self._kp, self._kd))
-        if mismatches:
-            raise RuntimeError(
-                "[hand2] read-back mismatch, motors NOT enabled: " + "; ".join(
-                    f"{name} finger{i // 4 + 1}_joint{i % 4 + 1} target={want:g} "
-                    f"readback={'None' if got is None else f'{got:g}'}"
-                    for name, i, want, got in mismatches
-                )
-            )
-        self._hand.enable()
-        time.sleep(0.25)  # let the low-level driver arm before streaming
-        self._pub = self._hand.joint_command().publish()
+        self._verify_params()
+        try:
+            self._hand.enable()
+            self._wait_joints_enabled()
+            self._pub = self._hand.joint_command().publish()
+        except BaseException:
+            self._pub = None
+            try:
+                self._hand.disable()
+                print("[hand2] motors DISABLED after the failed enable")
+            except Exception as exc:  # noqa: BLE001 — the enable failure is the one to report
+                print(f"[hand2] disable after the failed enable also failed: {exc}")
+            raise
         self._enabled = True
         # Seed the servo stream from the TRUE pose so the first interp
         # segment starts where the hand actually is (no snap), then start
@@ -282,14 +371,9 @@ class Hand2Compat:
             target=self._servo_loop, daemon=True, name="hand2-servo"
         )
         self._servo_thread.start()
-        eff_ovr = ("(" + ",".join(
-            f"finger{i // 4 + 1}_joint{i % 4 + 1}={v:g}A"
-            for i, v in sorted(self._effort_overrides.items())) + ") "
-            if self._effort_overrides else "")
         print(
-            f"[hand2] motors ENABLED  effort_limit={self._effort_limit_a}A "
-            f"{eff_ovr}"
-            f"kp={self._kp} kd={self._kd}  servo={self._servo_hz:.0f}Hz "
+            "[hand2] motors ENABLED (MIT_V2, gains and torque limits read back)  "
+            f"servo={self._servo_hz:.0f}Hz "
             f"(linear interp over {self._interp_s * 1000:.0f}ms)"
         )
 
@@ -350,8 +434,16 @@ class Hand2Compat:
 
     def _on_state(self, frame) -> None:
         q = self._latest
-        for e in frame.joints:  # nid 1-based, stride 5 per finger
-            finger, jw = divmod(e.nid - 1, 5)
-            if jw < 4 and 0 <= finger < 5:
-                q[finger * 4 + jw] = e.position
+        for e in frame.joints:
+            index = _joint_index(e.nid)
+            if index is not None:
+                q[index] = e.position
         self._got_state = True
+
+    def _on_diagnostics(self, frame) -> None:
+        states: list[int | None] = [None] * NUM_JOINTS
+        for e in frame.joints:
+            index = _joint_index(e.nid)
+            if index is not None:
+                states[index] = e.status_word.ext_state
+        self._diagnostics = (self._diagnostics[0] + 1, states)

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Wuji Hand 1 real-hardware driver (wujihandpy)."""
+"""WUJI Hand 1 real-hardware driver (wujihandpy)."""
 from __future__ import annotations
 
 import numpy as np
@@ -10,7 +10,7 @@ from .base import HandDriverBase
 
 
 class WujiHand1Driver(HandDriverBase):
-  """Real Wuji Hand 1 via wujihandpy's realtime joint-position controller."""
+  """Real WUJI Hand 1 via wujihandpy's realtime joint-position controller."""
 
   def __init__(
     self,
@@ -19,12 +19,9 @@ class WujiHand1Driver(HandDriverBase):
     serial_number: str | None = None,
     effort_limit_a: float = 0.5,
     lowpass_cutoff: float = 3.0,
-    kp: float | None = None,  # gen2/MIT-impedance params; wujihandpy uses a
-    kd: float | None = None,  # low-pass position controller, so these are
-    **_ignored,               # accepted for a uniform make_driver() interface and ignored.
   ):
     super().__init__(constants, hand_side)
-    del serial_number, kp, kd, _ignored
+    del serial_number
     import wujihandpy  # lazy: mock/gen2 paths work without wujihandpy installed
 
     self._wujihandpy = wujihandpy

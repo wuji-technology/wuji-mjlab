@@ -6,9 +6,9 @@
 
 | Resource | Location |
 | --- | --- |
-| Two pen bodies, end blocks and complete STEP assemblies | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) · `pen_spin/hardware/` |
+| Two pen bodies, end blocks and complete STEP assemblies | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) · `pen_spin/hardware/` |
 | Print projects and assembly CAD | `pen_spin/hardware/pen_heads.3mf`, `pen_shafts.3mf` and `pen_assembly.step` |
-| Shared Wuji Hand 2 mounting jig | `hardware/hand2/` in the same bundle |
+| Shared WUJI Hand 2 mounting jig | `hardware/hand2/` in the same bundle |
 | Pen tag configuration | [pen_tags.json](../../../../../deploy/pen_spin/config/pen_tags.json) |
 | Pen surface textures | [textures](../../../assets/objects/aruco_pen250/textures/) |
 | Pen bodies and tape wrapping | [Reference photo](images/pen-body-friction-options.webp) |
@@ -18,7 +18,7 @@ The bundle stores shared jigs in `hardware/`, with task resources in `reorient/`
 
 ## 1. Rig overview
 
-Prepare a right Wuji Hand 2, a rigid mount and baseplate, a 250 mm tagged pen, a wrist AprilTag, a Hikrobot camera and lens, a deployment computer and connecting cables. The photo shows the hand, mount, wrist tag and pen; the camera is outside this image.
+Prepare a right WUJI Hand 2, a rigid mount and baseplate, a 250 mm tagged pen, a wrist AprilTag, a Hikrobot camera and lens, a deployment computer and connecting cables. The photo shows the hand, mount, wrist tag and pen; the camera is outside this image.
 
 <p align="center">
   <img src="images/hand-pen-assembly.webp" width="720" alt="A hand attached to a baseplate and red mount, with a wrist AprilTag and tagged pen" />
@@ -33,6 +33,8 @@ Install the separate deployment environment from the repository root:
 ```bash
 pixi install -e pen-spin-deploy
 ```
+
+WUJI Hand 2 must run firmware 3.1.0 or later on the main controller and the joints; see the [upgrade guide](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade). The deployment environment pins `wuji_sdk` 2026.11.23.
 
 The industrial camera requires the vendor MVS SDK. Refer to the [camera SDK installation guide](../../reorient/docs/setup.md#22-hikvision-mvs-sdk) for installation and environment variables, following the instructions bundled with your SDK version. Camera settings are in [`camera.yaml`](../../../../../deploy/pen_spin/config/camera.yaml); control settings are in [`control.yaml`](../../../../../deploy/pen_spin/config/control.yaml).
 
@@ -97,4 +99,4 @@ Keep the wrist tag visible while the world frame is sampled. Slowly move and rot
 
 ## 7. Start deployment
 
-After checking hardware and observations, follow [Deploy](deploy.md#start-the-camera-and-policy) to start the camera observer first, then `pen-policy` once observations are ready. The policy opens its live mirror by default; no separate `pen-sim` process is required. Use a policy and reference trajectory from the same motion group. Downloads are listed in [Deploy](deploy.md) and [Train](train.md).
+After checking hardware and observations, follow [Deploy](deploy.md#start-the-camera-and-policy) to start the camera observer first, then `pen-policy` once observations are ready. The policy opens its live mirror by default. Use the PenSpin policy with a reference trajectory from the asset bundle. Downloads are listed in [Deploy](deploy.md) and [Train](train.md).

@@ -1,36 +1,108 @@
-exclude: ^pixi\.lock$
-
+# Every hook is `repo: local` and runs through `pixi run --locked -e lint ...`:
+# no hook repo is fetched from the internet, and none of this needs the heavy
+# `default` training environment (torch/CUDA). Run `pixi run pre-commit-install`
+# once per clone to register these as git hooks.
+#
+# --locked: plain `pixi run` auto-updates and overwrites pixi.lock to match
+# pixi.toml before running the task. Without --locked, an out-of-sync pixi.toml would get
+# silently "fixed" in the working tree by the first hook that runs -- lock
+# check included -- before anyone had a chance to see the mismatch. With
+# --locked, `pixi run` aborts instead. `fail_fast` on pixi-lock-check alone
+# (not top-level) stops the whole run the moment the manifest is out of
+# sync, so that is reported once instead of by every other hook separately
+# refusing to touch the stale lint env -- while leaving the other hooks free
+# to run together normally, e.g. ruff-check and ruff-format-check both
+# rewriting a file in the same pass instead of blocking each other.
+#
+# `repo: local` hooks inherit no manifest, so each one below restates the
+# `types`/`types_or` its upstream `.pre-commit-hooks.yaml` manifest declares
+# -- lose that and a fixer hook (trailing-whitespace, end-of-file-fixer) will
+# happily "fix" binary assets (PNG/GIF/JPG/WEBP/STL), which is corruption,
+# not a lint fix. Values below are quoted verbatim from each project's own
+# manifest at the exact version pinned in pixi.lock:
+#   https://github.com/pre-commit/pre-commit-hooks/blob/v6.0.0/.pre-commit-hooks.yaml
+#     trailing-whitespace: "types: [text]"; end-of-file-fixer: "types: [text]"
+#     check-yaml: "types: [yaml]"; check-toml: "types: [toml]"
+#     check-merge-conflict: "types: [text]"
+#     check-added-large-files: no `types` key at all (checks every file's
+#       size regardless of type; it only reads os.stat(), so it cannot
+#       corrupt anything -- left as-is on purpose, not an oversight).
+#   https://github.com/codespell-project/codespell/blob/v2.4.3/.pre-commit-hooks.yaml
+#     codespell: "types: [text]"
+#   https://github.com/astral-sh/ruff-pre-commit/blob/v0.17.4/.pre-commit-hooks.yaml
+#     ruff-check: "types_or: [python, pyi, jupyter]"
+#     ruff-format: "types_or: [python, pyi, jupyter, markdown]"
+#     (this repo keeps types_or: [python, pyi] -- no jupyter/markdown here --
+#     on top of the existing files: path scope, since both hooks are also
+#     restricted to src/wuji_mjlab/*.py already)
 repos:
-  - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
+  - repo: local
     hooks:
+      - id: pixi-lock-check
+        name: pixi lock --check
+        description: Fail if pixi.lock is out of sync with pixi.toml or any pyproject.toml.
+        entry: pixi run --locked -e lint lock-check
+        language: system
+        files: ^(pixi\.toml|pixi\.lock|.*pyproject\.toml)$
+        pass_filenames: false
+        fail_fast: true
+
+      - id: ruff-check
+        name: ruff check --fix (src/wuji_mjlab)
+        entry: pixi run --locked -e lint ruff-check
+        language: system
+        files: ^src/wuji_mjlab/.*\.py$
+        types_or: [python, pyi]
+
+      - id: ruff-format-check
+        name: ruff format (src/wuji_mjlab)
+        entry: pixi run --locked -e lint ruff-format-check
+        language: system
+        files: ^src/wuji_mjlab/.*\.py$
+        types_or: [python, pyi]
+
       - id: trailing-whitespace
+        name: trim trailing whitespace
+        entry: pixi run --locked -e lint trailing-whitespace
+        language: system
+        types: [text]
+        exclude: ^pixi\.lock$
+
       - id: end-of-file-fixer
+        name: fix end of files
+        entry: pixi run --locked -e lint end-of-file-fixer
+        language: system
+        types: [text]
+        exclude: ^pixi\.lock$
+
       - id: check-yaml
-        args: ['--unsafe']  # deploy/reorient/config/cube_calibration.yaml uses !!python/tuple tags
+        name: check yaml
+        entry: pixi run --locked -e lint check-yaml
+        language: system
+        types: [yaml]
+
       - id: check-toml
+        name: check toml
+        entry: pixi run --locked -e lint check-toml
+        language: system
+        types: [toml]
+
       - id: check-added-large-files
-        args: ['--maxkb=500']
-        # Preserve the task documentation GIFs.
-        exclude: ^src/wuji_mjlab/tasks/(reorient|pen_spin)/docs/assets/.*\.gif$
+        name: check for added large files
+        entry: pixi run --locked -e lint check-added-large-files
+        language: system
+        # Preserve task documentation GIFs.
+        exclude: ^(pixi\.lock|src/wuji_mjlab/tasks/(reorient|pen_spin)/docs/assets/.*\.gif)$
       - id: check-merge-conflict
+        name: check for merge conflict markers
+        entry: pixi run --locked -e lint check-merge-conflict
+        language: system
+        types: [text]
+        exclude: ^pixi\.lock$
 
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.14
-    hooks:
-      # ruff / ruff-format scope matches pyproject [tool.ruff] src = ["src/wuji_mjlab"]
-      # and CI workflow scope. deploy/ and scripts/ are intentionally out of scope.
-      - id: ruff
-        args: [--fix]
-        files: ^src/wuji_mjlab/.*\.py$
-      - id: ruff-format
-        files: ^src/wuji_mjlab/.*\.py$
-
-  - repo: https://github.com/codespell-project/codespell
-    rev: v2.3.0
-    hooks:
       - id: codespell
-        args:
-          - '--skip=*.lock,*.svg,*.gif,**/docs/**/*.svg'
-          # whis: matplotlib boxplot kwarg; unparseable: valid English variant
-          - '--ignore-words-list=whis,unparseable'
+        name: codespell
+        entry: pixi run --locked -e lint codespell
+        language: system
+        types: [text]
+        exclude: ^pixi\.lock$

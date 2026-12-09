@@ -129,13 +129,28 @@ def goal_rot_err_6d(
   return ori_error
 
 
+def _resolve_palm_body_ids(robot: Entity, cfg: SceneEntityCfg):
+  """Resolve palm body index from cfg; default kwarg values stay unresolved like sites."""
+  body_ids = cfg.body_ids
+  if isinstance(body_ids, slice):
+    resolved, _ = robot.find_bodies(cfg.body_names)
+    if not resolved:
+      raise ValueError(
+        f"reorient observations: no palm body matched {cfg.body_names!r} "
+        f"on entity '{cfg.name}'."
+      )
+    return resolved
+  return body_ids
+
+
 def palm_rot_6d_w(
   env,
-  asset_cfg: SceneEntityCfg = _DEFAULT_ROBOT_CFG,
+  asset_cfg: SceneEntityCfg = _DEFAULT_PALM_CFG,
 ) -> torch.Tensor:
-  """Palm (robot root) orientation as 6D rotation in world frame."""
+  """Palm orientation as 6D rotation in world frame."""
   asset: Entity = env.scene[asset_cfg.name]
-  palm_quat_w = asset.data.root_link_quat_w
+  palm_ids = _resolve_palm_body_ids(asset, asset_cfg)
+  palm_quat_w = asset.data.body_link_quat_w[:, palm_ids[0]]
   rot = matrix_from_quat(palm_quat_w)
   return rot.reshape(*rot.shape[:-2], 9)[..., 3:]
 

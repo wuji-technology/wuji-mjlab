@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Wuji Hand Reorient environment configurations."""
+"""WUJI Hand Reorient environment configurations."""
 
 from collections.abc import Callable
 from functools import partial
@@ -38,7 +38,7 @@ def _get_reorient_spec(
 
 
 def get_wuji_hand_rig_cfg(hand_side: str = "right") -> EntityCfg:
-  """Build the Wuji Hand 1 entity with its reorient wrist-tag site."""
+  """Build the WUJI Hand 1 entity with its reorient wrist-tag site."""
   robot_cfg = get_wuji_hand_cfg(hand_side)
   robot_cfg.spec_fn = partial(_get_reorient_spec, robot_cfg.spec_fn, hand_side)
   return robot_cfg
@@ -47,7 +47,7 @@ def get_wuji_hand_rig_cfg(hand_side: str = "right") -> EntityCfg:
 def wuji_hand_reorient_env_cfg(
   play: bool = False, num_envs: int = 8192
 ) -> ManagerBasedRlEnvCfg:
-  """Create the Wuji Hand Reorient task configuration."""
+  """Create the WUJI Hand Reorient task configuration."""
   cfg = make_reorient_env_cfg(
     play=play,
     num_envs=num_envs,

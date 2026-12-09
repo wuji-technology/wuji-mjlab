@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Interactive Wuji Hand 2 collision-capsule and mesh-convex-hull check."""
+"""Interactive WUJI Hand 2 collision-capsule and mesh-convex-hull check."""
 
 from __future__ import annotations
 
@@ -154,7 +154,7 @@ def build_capsule_overlay_check_model(
     raise ValueError(f"hull_opacity must be in (0, 1), got {hull_opacity}")
   scene = mujoco.MjSpec()
   scene.option.timestep = 0.01
-  robot = get_wuji_hand2_rig_cfg("right").spec_fn()
+  robot = get_wuji_hand2_rig_cfg().spec_fn()
   _style_robot(robot, mesh_opacity)
   attach_robot(
     scene,
@@ -179,9 +179,9 @@ def build_capsule_overlay_check_model(
       active += 1
     else:
       disabled += 1
-  if (active, disabled) != (10, 5):
+  if (active, disabled) != (15, 0):
     raise ValueError(
-      f"expected 10 active and 5 disabled capsules, got {active}/{disabled}"
+      f"expected 15 active and 0 disabled capsules, got {active}/{disabled}"
     )
   _print_mesh_legend(model)
   return model
@@ -201,8 +201,6 @@ def launch_capsule_overlay_check(config: CapsuleOverlayCheckConfig) -> None:
     f"mesh_opacity={config.mesh_opacity:g}, "
     f"hull_opacity={config.hull_opacity:g}, capsules=15"
   )
-  print(
-    "Legend: GREEN = 10 active L2/L3 capsules; the 5 disabled L1 capsules are hidden."
-  )
+  print("Legend: GREEN = 15 active L1-L3 capsules.")
   print("Criterion: each colored collision shape should hug its gray visual mesh.")
   mujoco.viewer.launch(model, data)

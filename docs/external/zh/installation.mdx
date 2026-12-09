@@ -13,23 +13,27 @@ wuji-mjlab 通过 [pixi](https://pixi.sh) 安装，由 lockfile 解析完整的 
 
 - Linux x86_64
 - NVIDIA GPU，CUDA 12.8（支持 Blackwell sm_120 / RTX 50 系列）
-- [pixi](https://pixi.sh) ≥ 0.72（CI 用的版本）
+- [pixi](https://pixi.sh) ≥ 0.72
 
-用于 sim-to-real 部署时，还需要 Wuji Hand 硬件与相机装置，完整硬件清单见[硬件搭建](../hardware)。
+用于 sim-to-real 部署时，还需要 WUJI Hand 硬件与相机装置，完整硬件清单见[硬件搭建](../hardware)。
 
 ## 安装
 
-```bash
-# 1. install pixi (one-time)
-curl -fsSL https://pixi.sh/install.sh | bash
+先安装 [pixi](https://pixi.sh)（≥ 0.72），再克隆并解析环境：
 
-# 2. clone with the wuji-description submodule and resolve the environment
-git clone --recurse-submodules https://github.com/wuji-technology/wuji-mjlab
+```bash
+git clone https://github.com/wuji-technology/wuji-mjlab
 cd wuji-mjlab
 pixi install
 ```
 
-这一步生成训练与评测用的 `default` 环境。Wuji Hand 1 和 Hand 2 的模型都从 `src/wuji_mjlab/assets/robots/wuji-description` 子模块读取；已有的克隆用 `git submodule update --init` 拉取。如需 sim-to-real 桥，再按要部署的任务安装可选的 deploy 环境：
+这一步生成训练与评测用的 `default` 环境。WUJI Hand 2 的模型来自 `pixi install` 安装的 PyPI 包 [wuji-hand2-2-description 2026.11.26](https://pypi.org/project/wuji-hand2-2-description/2026.11.26/)。WUJI Hand 1 的模型在 `src/wuji_mjlab/assets/robots/wuji-description` 子模块里，默认不拉取；训练、部署或测试 WUJI Hand 1 之前先拉取：
+
+```bash
+git submodule update --init src/wuji_mjlab/assets/robots/wuji-description
+```
+
+如需 sim-to-real 桥，再按要部署的任务安装可选的 deploy 环境：
 
 ```bash
 pixi install -e reorient-deploy   # 转方块
@@ -44,30 +48,7 @@ pixi run list-envs
 
 它列出已注册的任务，并确认 mjlab 与 tyro 栈可正常 import。
 
-## 依赖下载缓慢
-
-如果 `pixi install` 拉取 PyTorch wheel 时卡住，在 `pixi.toml` 现有的 `[pypi-options]` 段上增改镜像键。保留 `index-strategy` 与 `[pypi-options.dependency-overrides]` 段，把索引指向镜像源：
-
-```toml
-[pypi-options]
-index-strategy = "unsafe-best-match"
-index-url = "https://mirrors.aliyun.com/pypi/simple/"
-extra-index-urls = ["https://mirrors.aliyun.com/pytorch-wheels/cu128"]
-```
-
-<Callout type="warning">
-  这是本地修改，不要 commit——`pixi.toml` 与 `pixi.lock` 一旦不一致，CI 的 lockfile 校验会失败。
-</Callout>
-
 ## 开发环境
-
-参与开发时，克隆后安装 pre-commit hooks：
-
-```bash
-pixi run pre-commit install
-```
-
-之后每次 `git commit` 都会在本地运行 ruff、codespell，以及 YAML、TOML 与大文件检查，在 CI 之前拦截问题。手动执行全量检查用 `pixi run pre-commit run --all-files`。
 
 <Callout type="warning">
   不要在 pixi 环境里用 `pip install`。pip 装的依赖不会被 `pixi.toml` 或 `pixi.lock` 追踪，下次解析时会消失。要加依赖请改 `pixi.toml`，再运行 `pixi install`。

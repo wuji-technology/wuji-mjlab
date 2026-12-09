@@ -24,6 +24,7 @@ from mjlab.utils.os import dump_yaml, get_checkpoint_path, get_wandb_checkpoint_
 from mjlab.utils.torch import configure_torch_backends
 from mjlab.utils.wandb import add_wandb_tags
 from mjlab.utils.wrappers import VideoRecorder
+from wuji_mjlab.rl.actuator_gains import write_gain_record
 from wuji_mjlab.utils.cli_override_utils import (
   DEFAULT_TASK_ALIASES,
   resolve_task,
@@ -89,6 +90,10 @@ def _run_train(task_id: str, cfg: TrainConfig, log_dir: Path) -> None:
   env = ManagerBasedRlEnv(
     cfg=cfg.env, device=device, render_mode="rgb_array" if cfg.video else None
   )
+  # RslRlVecEnvWrapper resets the env, and reset-time curriculum terms read the
+  # training length, before the runner exists to set it. A resumed run gets its
+  # whole-run length from WujiOnPolicyRunner.learn.
+  env.max_common_steps = cfg.agent.max_iterations * cfg.agent.num_steps_per_env
 
   log_root_path = log_dir.parent
 
@@ -143,6 +148,13 @@ def _run_train(task_id: str, cfg: TrainConfig, log_dir: Path) -> None:
   if rank == 0:
     dump_yaml(log_dir / "params" / "env.yaml", env_cfg)
     dump_yaml(log_dir / "params" / "agent.yaml", agent_cfg)
+    # Exports take the gains they write from this record; the actuators of
+    # upstream example tasks need not be position servos.
+    if task_id.startswith("Wuji"):
+      gain_record = write_gain_record(
+        env.unwrapped.scene, env.unwrapped.sim.mj_model, log_dir
+      )
+      print(f"[INFO] Recorded actuator gains: {gain_record}")
 
   runner = runner_cls(env, agent_cfg, str(log_dir), device)
 
@@ -194,7 +206,7 @@ def _launch_training(task_id: str, cfg: TrainConfig) -> None:
       workers_per_host=num_gpus,
       backend=None,
       copy_env_vars=torchrunx.DEFAULT_ENV_VARS_FOR_COPY
-      + ("MUJOCO*", "WUJI_ACTION_DIAGNOSTICS"),
+      + ("MUJOCO*", "WUJI_ACTION_DIAGNOSTICS", "WUJI_DIST_BACKEND"),
     ).run(_run_train, task_id, cfg, log_dir)
 
 

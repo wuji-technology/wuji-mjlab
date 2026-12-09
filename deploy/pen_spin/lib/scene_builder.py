@@ -9,16 +9,16 @@ from pathlib import Path
 
 import mujoco
 
-from lib.hand2_model import load_hand_spec
+from lib.hand2_model import description, load_hand_spec
 
 _HERE = Path(__file__).resolve().parent
 ROOT = _HERE.parents[2]
 ASSETS = ROOT / "src" / "wuji_mjlab" / "assets"
 
-# Robot and object XMLs are shared training assets. Do not copy task-specific
-# deploy variants here: one public XML per physical asset is the release rule.
-ROBOT_MJCF = (ASSETS / "robots" / "wuji-description" / "hand2" / "hand2_2"
-              / "body" / "mjcf" / "right.xml")
+# The robot MJCF comes from the published wuji-hand2-2-description package and
+# the pen MJCF from the shared training assets. Do not copy task-specific deploy
+# variants here: each physical asset keeps a single XML.
+ROBOT_MJCF = description.glove_xml_path("right")
 SCENE_XML = _HERE.parent / "scenes" / "deploy.xml"
 PEN_MJCF = ASSETS / "objects" / "aruco_pen250" / "xmls" / "pen_tracking.xml"
 

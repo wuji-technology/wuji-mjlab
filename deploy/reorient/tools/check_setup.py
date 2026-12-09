@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Wuji Hand deploy preflight — check deps, SDKs, and policy before a run."""
+"""WUJI Hand deploy preflight — check deps, SDKs, and policy before a run."""
 from __future__ import annotations
 
 import argparse
@@ -49,15 +49,41 @@ def _check_policy(ckpt: str, gen: int, hand: str) -> Check:
     from wuji_reorient_deploy.constants import load_constants
     from wuji_reorient_deploy.onnx_policy import ONNXPolicy
     const = load_constants(gen, hand)
-    p = ONNXPolicy(str(onnx), const)
+    p = ONNXPolicy(str(onnx), const, hand_side=hand)
+    const = p.constants
     cfg = p.config
+    inputs = "; ".join(f"{value.name} {value.shape} {value.type}"
+                       for value in p.session.get_inputs())
+    outputs = "; ".join(f"{value.name} {value.shape} {value.type}"
+                        for value in p.session.get_outputs())
+    recurrent = "none"
+    if p.recurrent is not None:
+      spec = p.recurrent
+      recurrent = (
+        f"{spec['rnn_type']} layers={spec['num_layers']} hidden_size={spec['hidden_size']} "
+        f"{spec['input_name']}->{spec['output_name']}"
+      )
+    gains = ""
+    if gen == 2:
+      try:
+        gains = f"; gains: {p.hand2_gains().summary()}"
+      except ValueError as e:
+        return Check(
+          f"policy ({hand})", False, f"{type(e).__name__}: {e}", True,
+          "the policy config lacks valid WUJI Hand 2 gains — use a policy from this "
+          "release's asset bundle, or train and export your own with this release's code")
     return Check(
       f"policy ({hand})", True,
-      f"IO {const.obs_dim}->{const.action_dim}, history_len={cfg.get('history_len')}, "
-      f"control_mode={cfg.get('control_mode')}", True)
+      f"IO {const.obs_dim}->{const.action_dim}, history_len={const.history_length}, "
+      f"control_mode={cfg.get('control_mode', 'absolute')}, recurrent={recurrent}; "
+      f"inputs: {inputs}; outputs: {outputs}{gains}", True)
   except Exception as e:  # noqa: BLE001
-    return Check(f"policy ({hand})", False, f"{type(e).__name__}: {e}", True,
-                 "obs/action contract mismatch — re-export from this branch")
+    hint = ("obs/action contract mismatch — use a policy from this release's asset "
+            "bundle, or train and export your own with this release's code")
+    if str(e).startswith("Policy hand-side mismatch"):
+      hint = ("policy was trained for the other hand — pass the --hand that matches "
+              "the policy")
+    return Check(f"policy ({hand})", False, f"{type(e).__name__}: {e}", True, hint)
 
 
 def main() -> None:
@@ -65,13 +91,21 @@ def main() -> None:
                                formatter_class=argparse.RawDescriptionHelpFormatter)
   ap.add_argument("--gen", type=int, choices=(1, 2), default=2,
                  help="hand generation (default: 2)")
-  ap.add_argument("--hand", choices=["right"], default="right")
+  ap.add_argument("--hand", choices=["right", "left"], default="right")
   ap.add_argument("--ckpt", required=True,
                   help="path to the ONNX policy to validate (no default location; "
                        "its config sidecar must sit beside it)")
   ap.add_argument("--need-camera", action="store_true",
                   help="treat a missing MVS camera SDK as a failure")
   args = ap.parse_args()
+  try:
+    from wuji_reorient_deploy.constants import check_gen_side
+    check_gen_side(args.gen, args.hand)
+  except ImportError:
+    # numpy is itself a preflight item; the dependency checks below report it.
+    pass
+  except ValueError as e:
+    ap.error(str(e))
 
   driver_sdk = "wujihandpy" if args.gen == 1 else "wuji_sdk"
   checks: list[Check] = [
@@ -82,13 +116,14 @@ def main() -> None:
     _dep("zmq", True, "pixi install -e reorient-deploy (pyzmq)"),
     _dep("yaml", True, "pixi install -e reorient-deploy (pyyaml)"),
     _dep("scipy", True),
+    _dep("wuji_hand2_2_description", args.gen == 2, "pixi install -e reorient-deploy"),
     _check_policy(args.ckpt, args.gen, args.hand),
     _dep(driver_sdk, False,
          "driver SDK for this --gen; `pixi install -e reorient-deploy` on a "
-         "glibc>=2.34 host installs it (not needed for offline checks)"),
+         "glibc>=2.28 host installs it (not needed for offline checks)"),
     _check_mvs() if not args.need_camera else _need(_check_mvs()),
   ]
-  print(f"\nWuji Hand deploy preflight  (gen={args.gen}, hand={args.hand}, "
+  print(f"\nWUJI Hand deploy preflight  (gen={args.gen}, hand={args.hand}, "
         "mode=offline)\n")
   width = max(len(c.name) for c in checks)
   failed_required = 0

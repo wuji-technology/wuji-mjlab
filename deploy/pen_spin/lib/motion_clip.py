@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import json
+import math
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,6 +41,7 @@ REQUIRED_KEYS = (
 )
 
 DEFAULT_OBJECT_POSITION_TANH_SCALE_M = 0.15
+FRAME_DT_REL_TOL = 1e-3
 
 
 def _world_pose_to_wrist_local(
@@ -148,6 +151,19 @@ def _finite_difference(values: np.ndarray, dt: float) -> np.ndarray:
     return vel
 
 
+def _read_frame_dt(index_path: Path) -> float:
+    if not index_path.is_file():
+        raise FileNotFoundError(
+            f"clip index not found: {index_path} (it records the frame_dt of the clips beside it)"
+        )
+    with index_path.open(encoding="utf-8") as stream:
+        index = json.load(stream)
+    frame_dt = index.get("frame_dt") if isinstance(index, dict) else None
+    if type(frame_dt) not in (int, float) or not math.isfinite(frame_dt) or frame_dt <= 0.0:
+        raise ValueError(f"{index_path}: frame_dt must be a finite number > 0, got {frame_dt!r}")
+    return float(frame_dt)
+
+
 def load_motion_clip(
     npz_path: str | Path,
     *,
@@ -161,6 +177,13 @@ def load_motion_clip(
     if fps <= 0.0:
         raise ValueError(f"fps must be positive, got {fps!r}")
     frame_dt = 1.0 / fps
+    index_path = path.with_name("index.json")
+    clip_frame_dt = _read_frame_dt(index_path)
+    if abs(clip_frame_dt - frame_dt) > FRAME_DT_REL_TOL * frame_dt:
+        raise ValueError(
+            f"clip frame_dt {clip_frame_dt:.6g}s ({index_path}) "
+            f"does not match the policy ctrl_dt {frame_dt:.6g}s"
+        )
 
     with np.load(path, allow_pickle=False) as data:
         _validate_required_keys(data)

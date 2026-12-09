@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Complete Wuji Hand 2 pen-spin environment configuration."""
+"""Complete WUJI Hand 2 pen-spin environment configuration."""
 
 import math
 
@@ -27,8 +27,11 @@ from .hand2_constants import (
   HAND2_MUJOCO_IMPRATIO,
   HAND2_NCONMAX,
   HAND2_NJMAX,
+  PEN_SPIN_CAPSULE_GEOMS,
+  PEN_SPIN_COVER_CONTACT_GEOMS,
   PEN_SPIN_FINGER_CONTACT_GEOMS,
   PEN_SPIN_HAND_CONTACT_GEOMS,
+  PEN_SPIN_PAD_CONTACT_GEOMS,
   RIGHT_FINGER_JOINT_NAMES,
   RIGHT_FIXED_WRIST_POSE_W,
   RIGHT_HAND_LINK_NAMES,
@@ -62,7 +65,7 @@ def _configure_hand2_domain_randomization(
   *,
   play: bool,
 ) -> None:
-  """Attach the production Wuji Hand 2 DR surface without polluting the base task."""
+  """Attach the production WUJI Hand 2 DR surface without polluting the base task."""
   reset = cfg.events["reset_to_reference_state"]
   if play:
     cfg.events = {"reset_to_reference_state": reset}
@@ -120,17 +123,34 @@ def _configure_hand2_domain_randomization(
         "axes": [1],
       },
     ),
-    # The XML's time-constant solref/solimp, randomized as the reorient task
-    # does for the same hand's fingers.
-    "contact_params": EventTermCfg(
-      func=mdp.randomize_contact_params,
+    "robot_geom_size": EventTermCfg(
+      func=mdp.randomize_geom_size_uniform,
       mode="startup",
       params={
-        "robot_cfg": contact_geoms,
+        "asset_cfg": SceneEntityCfg("robot", geom_names=PEN_SPIN_CAPSULE_GEOMS),
+        "scale_range": (0.97, 1.03),
+      },
+    ),
+    "contact_params_cover": EventTermCfg(
+      func=mdp.randomize_contact_params_independent_damping,
+      mode="startup",
+      params={
+        "robot_cfg": SceneEntityCfg("robot", geom_names=PEN_SPIN_COVER_CONTACT_GEOMS),
         "solref_timeconst_range": (1.0, 2.0),
-        "solref_dampratio_range": (0.8, 1.2),
-        "solimp_width_range": (1.0, 2.0),
-        "solimp_dmin_range": (0.5, 1.0),
+        "solref_dampratio_range": (0.467, 1.333),
+        "solimp_width_range": (2.0, 6.78),
+        "solimp_dmin_range": (0.3, 1.0),
+      },
+    ),
+    "contact_params_pad": EventTermCfg(
+      func=mdp.randomize_contact_params_independent_damping,
+      mode="startup",
+      params={
+        "robot_cfg": SceneEntityCfg("robot", geom_names=PEN_SPIN_PAD_CONTACT_GEOMS),
+        "solref_timeconst_range": (1.0, 2.0),
+        "solref_dampratio_range": (0.467, 1.333),
+        "solimp_width_range": (1.0, 2.62),
+        "solimp_dmin_range": (0.3, 1.0),
       },
     ),
     # A 0.4-1.6x mass span; mass and inertia both scale by e^(2 alpha).
@@ -143,9 +163,9 @@ def _configure_hand2_domain_randomization(
         "alpha_range": (0.5 * math.log(0.4), 0.5 * math.log(1.6)),
       },
     ),
-    # The nominal gains are identified (hand2_constants.py); the band covers the
-    # motor types whose Kt is scaled rather than measured. kd reaches lower
-    # because the firmware's filtered velocity term fits at 0.85-1.0 of kd.
+    # The nominal gains are identified on hardware (hand2_constants.py); the band
+    # covers unit-to-unit variation. kd reaches lower because the hardware's
+    # filtered velocity term fits at 0.85-1.0 of kd.
     "pd_gains": EventTermCfg(
       func=dr.pd_gains,
       mode="startup",
@@ -199,9 +219,8 @@ def _configure_hand2_domain_randomization(
         "ranges": (0.5, 1.5),
       },
     ),
-    # The current cap is exact, the torque constant is not. The band reaches
-    # further down than up: on hardware the side-swing joints hit the cap doing
-    # what took 55% of it here.
+    # The band reaches further down than up: on hardware the side-swing joints
+    # hit the torque limit doing what took 55% of it here.
     "robot_effort_limits": EventTermCfg(
       func=dr.effort_limits,
       mode="startup",
@@ -245,8 +264,8 @@ def _configure_hand2_fingertip_bumps(
     params={
       "asset_cfg": SceneEntityCfg("robot", body_names="right_finger._link4"),
       "grav_mult_range": (0.0, 4.0),
-      # Rounded compensation keeps wrench amplitudes within 6% of e8f142b
-      # without changing hand2 masses, their DR, or the random draws.
+      # Per-finger scales on bump force and torque; hand2 masses, their DR, and
+      # the random draws stay unchanged.
       "force_scale": {
         "right_finger1_link4": 2.8,
         **{f"right_finger{finger}_link4": 1.6 for finger in range(2, 6)},
@@ -319,7 +338,7 @@ def _configure_hand2_reward_and_curriculum_surface(
         )
       },
     ),
-    # Short peaks at the current cap are free; a joint held near it is not.
+    # Short peaks at the torque limit are free; a joint held near it is not.
     # -4 makes one stalled joint cost half of what object_rot (8) can earn.
     "overcurrent": RewardTermCfg(
       func=mdp.sustained_overcurrent,
@@ -387,12 +406,14 @@ def _configure_hand2_reward_and_curriculum_surface(
   }
 
   # Adaptive sampling biases any time_out-based success rate (episodes that start
-  # mid-clip reach reference_end more easily), so the disturbance ramps on steps
-  # alone: zero through 40k control steps (iteration 1000), full at 240k (6000).
+  # mid-clip reach reference_end more easily), so the disturbance ramps on training
+  # progress alone: zero for the first 10% of max_iterations, full at 60%. The term
+  # name is kept for the Curriculum/disturbance_success_rate/* log tags; it reads
+  # no success rate.
   cfg.curriculum = {
     "disturbance_success_rate": CurriculumTermCfg(
       func=mdp.linear_step_curriculum,
-      params={"total_env_steps": 240_000, "warmup_env_steps": 40_000},
+      params={"warmup_frac": 0.1, "full_frac": 0.6},
     )
   }
 
@@ -425,7 +446,7 @@ def _configure_hand2_policy_interface(
 
 
 def wuji_hand2_pen_spin_env_cfg(*, play: bool = False) -> ManagerBasedRlEnvCfg:
-  """Wuji Hand 2 pen-spin tracking on the fixed wrist mount.
+  """WUJI Hand 2 pen-spin tracking on the fixed wrist mount.
 
   The motion command loads its recipe's clips when the environment is built.
   """

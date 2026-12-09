@@ -140,6 +140,8 @@ class SceneMetadata:
 
 def _resolve_hand_profile(hand: str, hand_side: str):
   if hand == "hand1":
+    if hand_side != "right":
+      raise ValueError("WUJI Hand 1 supports only hand_side='right'.")
     from wuji_mjlab.tasks.reorient.config.wuji_hand.env_cfgs import (
       get_wuji_hand_rig_cfg,
     )
@@ -158,13 +160,13 @@ def _resolve_hand_profile(hand: str, hand_side: str):
       get_wuji_hand2_rig_cfg,
     )
     from wuji_mjlab.tasks.reorient.config.wuji_hand2.hand2_constants import (
-      REORIENT_HAND2_ROBOT_INIT_STATE,
       hand2_cube_init_state,
+      hand2_robot_init_state,
     )
 
     return (
       get_wuji_hand2_rig_cfg(hand_side),
-      REORIENT_HAND2_ROBOT_INIT_STATE,
+      hand2_robot_init_state(hand_side),
       hand2_cube_init_state(hand_side),
     )
   raise ValueError(f"Unknown hand {hand!r}; expected 'hand1' or 'hand2'.")
@@ -506,12 +508,12 @@ def reset_scene(scene: SceneMetadata) -> None:
   mujoco.mj_forward(scene.model, scene.data)
 
 
-def load_config(run_dir: str | Path) -> dict:
-  """Load config.json from a training run directory."""
-  run_dir = Path(run_dir)
+def load_config(onnx_path: str | Path) -> dict:
+  """Load the config exported beside an ONNX policy."""
+  onnx_path = Path(onnx_path)
   candidates = [
-    run_dir / "checkpoints" / "config.json",
-    run_dir / "config.json",
+    onnx_path.with_name(onnx_path.name + ".config.json"),
+    onnx_path.with_name("config.json"),
   ]
   for p in candidates:
     if p.exists():

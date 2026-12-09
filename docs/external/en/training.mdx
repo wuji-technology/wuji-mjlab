@@ -8,31 +8,22 @@ Training goes through the top-level `pixi` tasks. Pass the task ID with `--task`
 ## Train
 
 ```bash
-pixi run train --task WujiHand_Reorient --agent.upload-model False
+pixi run train --task WujiHand_Reorient --agent.logger tensorboard
 ```
 
-`--agent.upload-model False` keeps checkpoints local only. Drop it and set `WANDB_API_KEY` to also push the final-iteration checkpoint to W&B as a model artifact. Either way, local `.pt` files land on every `save_interval` boundary.
+Checkpoints and logs write to `logs/rsl_rl/<experiment_name>/<timestamp>_<run_name>/`, and a local `.pt` file lands on every `save_interval` boundary.
 
-Checkpoints and W&B logs write to `logs/rsl_rl/<run_name>/`.
+For W&B logging, pass `--agent.logger wandb` and set both `WANDB_PROJECT` and `WANDB_API_KEY`. Training stops with an error if either is missing or blank. `--agent.upload-model False` keeps the model files out of W&B.
 
 ### Task Configurations
 
-Two task IDs share the same MDP but trade GPU memory against policy quality.
+| Task ID | Task | Supported hand |
+|---|---|---|
+| `WujiHand_Reorient` | [Cube Reorient](https://github.com/wuji-technology/wuji-mjlab/blob/main/src/wuji_mjlab/tasks/reorient/README.md) | WUJI Hand 1 · right |
+| `WujiHand2_Reorient` | [Cube Reorient](https://github.com/wuji-technology/wuji-mjlab/blob/main/src/wuji_mjlab/tasks/reorient/README.md) | WUJI Hand 2 · right |
+| `WujiHand2_PenSpin` | [PenSpin](https://github.com/wuji-technology/wuji-mjlab/blob/main/src/wuji_mjlab/tasks/pen_spin/README.md) | WUJI Hand 2 · right |
 
-| Task ID | Envs × Iterations | GPU memory | Notes |
-|---|---|---|---|
-| `WujiHand_Reorient` | 8192 × 5000 | ~20 GB | Release config, reproduces the released checkpoint |
-| `WujiHand_Reorient_Light` | 4096 × 7500 | ~12 GB | Lower-VRAM variant, visibly weaker policy |
-
-<Callout type="info">
-  If `pixi run train` runs out of memory, switch to the lower-VRAM variant:
-
-  ```bash
-  pixi run train --task WujiHand_Reorient_Light
-  ```
-
-  `WujiHand_Reorient_Light` fits comfortably under ~12 GB but converges to a weaker policy, with occasional cube drops and finger-jam behavior on harder reorientations.
-</Callout>
+The commands below use `WujiHand_Reorient`. Each task README links that task's Train guide.
 
 ## Replay and Evaluate
 
@@ -82,6 +73,8 @@ Deployment consumes an ONNX policy plus a sidecar JSON that records the control-
 ```bash
 pixi run python -m wuji_mjlab.tasks.reorient.scripts.export_onnx <path-to-ckpt.pt>
 ```
+
+For WUJI Hand 2 the sidecar also carries per-joint gains and torque limits. The export copies them from `params/actuator_gains.yaml`, which training writes from the gains of its simulation model, so a run without that file, such as one trained before this release, cannot be exported.
 
 The sidecar keeps deploy inference identical to the sim policy that produced the ONNX. Continue to [Sim-to-real Deployment](../sim2real) to run it on the physical hand.
 
