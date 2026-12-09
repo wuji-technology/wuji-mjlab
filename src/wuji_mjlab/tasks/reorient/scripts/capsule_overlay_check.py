@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Launch the interactive Wuji Hand 2 collision-capsule alignment check."""
+"""Launch the interactive WUJI Hand 2 collision-capsule alignment check."""
 
 from __future__ import annotations
 

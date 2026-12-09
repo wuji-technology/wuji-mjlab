@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""MDP components for the Wuji Hand 2 pen-spin task."""
+"""MDP components for the WUJI Hand 2 pen-spin task."""
 
 from mjlab.envs.mdp import *  # noqa: F401,F403
 

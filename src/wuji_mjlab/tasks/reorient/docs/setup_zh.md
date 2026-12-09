@@ -6,11 +6,11 @@
 
 | 资源 | 下载链接 | 包内位置 |
 |---|---|---|
-| 方块模型、打印文件与纹理 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `reorient/hardware/` |
-| Wuji Hand 1 治具 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `hardware/hand1/` |
-| Wuji Hand 2 治具 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `hardware/hand2/` |
+| 方块模型、打印文件与纹理 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) | `reorient/hardware/` |
+| WUJI Hand 1 治具 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) | `hardware/hand1/` |
+| WUJI Hand 2 治具 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) | `hardware/hand2/` |
 
-以下详细搭建参数基于 Wuji Hand 1 参考装置。共享工装位于资源包根目录，Wuji Hand 1 和 Wuji Hand 2 治具分别位于 `hardware/hand1/` 和 `hardware/hand2/`，其中Wuji Hand 2 工装供转方块和转笔共用；Wuji Hand 2 请使用自己的装配图和底座，不要套用下文的 Wuji Hand 1 尺寸。策略下载见[部署文档](deploy_zh.md)。
+共享工装位于资源包根目录，WUJI Hand 1 和 WUJI Hand 2 治具分别位于 `hardware/hand1/` 和 `hardware/hand2/`，其中WUJI Hand 2 工装供转方块和转笔共用；WUJI Hand 2 请使用自己的装配图和底座。策略下载见[部署文档](deploy_zh.md)。
 
 <p align="center">
   <img src="assets/deploy.gif" width="80%" alt="方块翻转参考装置" />
@@ -26,12 +26,12 @@
 - **工业镜头**：Hikrobot **MVL-MF0824M-5MPE**，8 mm 定焦、F2.4、2/3 英寸靶面、C 接口、500 万像素。替代镜头应具有相同靶面和接口、8 mm 焦距，以及 F2.4 或更大的光圈。
 - **相机支架或三脚架**：将相机固定在掌心上方约 350 mm，标定和运行期间保持位置不变。使用 1/4 英寸 20 牙标准三脚架接口或合适的固定支架，垂直行程至少 400 mm。支架不应因 USB 线缆拉力弯曲，应抑制振动；优先使用固定高度的夹持结构。
 - **腕部 AprilTag**：AprilTag36h11，ID 0，检测尺寸 **50.4 mm**。该尺寸对应观测脚本中的 `WORLD_TAG_SIZE = 0.0504`，不能通过 YAML 修改。采用哑光材料，打印后用卡尺检查尺寸；打印缩放误差会直接影响位姿估计。尺寸定义和制作步骤见第 4 节。方块表面的 24 个 ArUco 图案由 `.3mf` 中的双色打印设计形成，见第 3.1 节。
-- **Wuji Hand 右手**：向 Wuji Technology 获取。`wujihandpy==1.5.1` 对应 Wuji Hand 1 驱动 `wuji_reorient_deploy/drivers/hand1.py` 所需的固件版本。通过 USB 连接，设备提供 USB CDC 接口，STMicroelectronics 厂商 ID 为 `0483`。
+- **WUJI Hand 右手**：向 Wuji Technology 获取。`wujihandpy==1.5.1` 对应 WUJI Hand 1 驱动 `wuji_reorient_deploy/drivers/hand1.py` 所需的固件版本。通过 USB 连接，设备提供 USB CDC 接口，STMicroelectronics 厂商 ID 为 `0483`。
+- **WUJI Hand 2 右手**：使用共享的 `hardware/hand2/` 治具和对应装配图。部署只以 MIT_V2 驱动它，要求主控与关节固件均为 3.1.0 或更高（[升级说明](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade)）。
 - **手部安装治具**：PLA 打印底座，通过螺栓固定在铝合金蜂窝板上。物料和装配见第 5.1 节，CAD 见[发布资源](https://github.com/wuji-technology/wuji-mjlab/releases)。
 - **标签方块**：边长 54 mm，六个面共 24 个 ArUco 标签，布局与 `cube_tags.json` 一致。制作见第 3 节，CAD 见[发布资源](https://github.com/wuji-technology/wuji-mjlab/releases)。
-- **电脑**：Ubuntu 22.04 x86_64、NVIDIA sm_80 及以上架构 GPU（Ampere 或更新）、CUDA 12.8，至少两个可用 USB 接口，分别连接相机和手。
 
-Wuji 提供的方块和治具设计按 Apache 2.0 开源。替代件应保持方块边长 54 mm，且标签尺寸与 [`cube_tags.json`](../../../../../deploy/reorient/config/cube_tags.json) 一致。
+WUJI 提供的方块和治具设计按 Apache 2.0 开源。替代件应保持方块边长 54 mm，且标签尺寸与 [`cube_tags.json`](../../../../../deploy/reorient/config/cube_tags.json) 一致。
 
 ## 2. 软件前置条件
 
@@ -69,35 +69,12 @@ tar -xf MVS-*.tar.gz && cd MVS-* && sudo ./setup.sh
 - `/opt/MVS/Samples/64/Python/MvImport/`：Python 绑定。
 - `/opt/MVS/bin/MVS`：设备发现与实时预览程序。
 
-为支持 `camera.yaml` 中的 90 FPS 采集配置，按相机接口执行相应系统设置：
+相机采集帧率建议保持在 60 FPS 以上，可在 `vision` 预览窗口的 `Observer FPS` 处查看。
 
-```bash
-# USB 3 相机：安装 udev 规则并提高 USB 调度优先级
-sudo /opt/MVS/bin/set_usb_priority.sh
-
-# 仅 GigE 相机：增加内核套接字缓冲，减少丢帧
-sudo /opt/MVS/bin/set_socket_buffer_size.sh
-```
-
-安装器通常把环境变量写入 `/etc/profile.d/MVS_*.sh`，但该文件只由登录 shell 加载。普通终端中的 zsh 或 bash 可能没有这些变量，导入 SDK 时会报 `TypeError: unsupported operand type(s) for +: 'NoneType' and 'str'`。先在当前终端设置：
+在非登录终端中先执行：
 
 ```bash
 export MVCAM_COMMON_RUNENV=/opt/MVS/lib
-export LD_LIBRARY_PATH="/opt/MVS/lib/64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-```
-
-将这两行加入实际使用的 `~/.bashrc` 或 `~/.zshrc`，供新终端使用。已有旧安装目录时也需覆盖；`MVCAM_COMMON_RUNENV` 应指向 `lib/`，不是 `lib/64/`。
-
-| 环境变量 | 用途 |
-|---|---|
-| `MVCAM_COMMON_RUNENV` | Python 绑定通过它查找 `libMvCameraControl.so`。 |
-| `LD_LIBRARY_PATH` | Linux 动态链接器的共享库搜索路径，用于加载 MVS 及其依赖。 |
-
-检查变量：
-
-```bash
-echo $MVCAM_COMMON_RUNENV          # /opt/MVS/lib
-echo $LD_LIBRARY_PATH | tr ':' '\n' | grep MVS   # 应包含 /opt/MVS/lib/64
 ```
 
 验证 Python 导入和设备识别：
@@ -112,13 +89,12 @@ python3 -c "import sys; sys.path.insert(0, '/opt/MVS/Samples/64/Python'); from M
 
 常见问题：
 
-- `ModuleNotFoundError: MvImport`：检查 SDK 路径，重新安装到 `/opt/MVS/`，或设置 `MVS_PYTHON_PATH=/path/to/MVS/Samples/64/Python`。
-- 导入时出现上述 `NoneType` 错误：检查 `MVCAM_COMMON_RUNENV`，重新加载 shell 配置。
-- 图形界面找不到相机：重新运行 `set_usb_priority.sh`，检查线缆和 `plugdev`、`dialout` 用户组；USB 相机可用 `lsusb | grep -i hikvis` 检查，GigE 相机可用 `arp -a | grep -i hikvis` 检查。
+- `MvImport not found`：重新安装到 `/opt/MVS/`，或设置 `MVS_PYTHON_PATH=/path/to/MVS/Samples/64/Python`。
+- 导入 `MvCameraControl_class` 时出现 `TypeError: unsupported operand type(s) for +: 'NoneType' and 'str'`：`MVCAM_COMMON_RUNENV` 未设置，见上文环境变量设置。
 
 ### 2.3 部署环境
 
-在仓库根目录运行 `pixi install -e reorient-deploy`。依赖由 [`pixi.toml`](../../../../../pixi.toml) 的 `[feature.reorient-deploy.pypi-dependencies]` 定义，包括 `opencv-contrib-python>=4.13`（ArUco 和 IPPE）、`pupil-apriltags>=1.0`（腕部标签）、`pyzmq>=27.0`（位姿发布与订阅）、`glfw>=2.10`（MuJoCo 观察窗口）、`wujihandpy==1.5.1`（手部驱动）和 `pyyaml>=6.0`。
+在仓库根目录运行 `pixi install -e reorient-deploy`。
 
 运行导入检查：
 
@@ -126,31 +102,35 @@ python3 -c "import sys; sys.path.insert(0, '/opt/MVS/Samples/64/Python'); from M
 pixi run -e reorient-deploy python -c "import cv2, pupil_apriltags, zmq, wujihandpy; print(cv2.__version__)"
 ```
 
+WUJI Hand 1 的模型从 `wuji-description` 子模块读取，该子模块默认不拉取。运行任何带 `--gen 1` 的命令之前，先执行
+`git submodule update --init src/wuji_mjlab/assets/robots/wuji-description`。
+
 ## 3. 方块制作
 
-使用发布包中提供的方块模型可以直接复现参考几何。以下命令下载并解压 v2026.10.22 合并资源包：
+使用发布包中提供的方块模型可以直接复现参考几何。以下命令下载并解压 v2026.12.8 合并资源包：
 
 ```bash
-# 需要 unzip；仅在尚无 wuji-mjlab-v2026.10.22-assets 目录时执行一次
+# 需要 unzip；仅在尚无 release-assets 目录时执行一次
 # 需要 GitHub CLI：https://cli.github.com；下载指定版本的资源附件
-gh release download v2026.10.22 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.10.22-assets.zip'
-unzip wuji-mjlab-v2026.10.22-assets.zip
+gh release download v2026.12.8 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.12.8-assets.zip'
+unzip wuji-mjlab-v2026.12.8-assets.zip
+mv -T wuji-mjlab-v2026.12.8-assets release-assets
 ```
 
-解压后的 `reorient/hardware/` 提供方块文件；`hardware/hand1/` 和 `hardware/hand2/` 分别提供Wuji Hand 1 和 Wuji Hand 2 的治具。
+解压后的 `reorient/hardware/` 提供方块文件；`hardware/hand1/` 和 `hardware/hand2/` 分别提供WUJI Hand 1 和 WUJI Hand 2 的治具。
 
 方块边长 54 mm，每个面有 4 个约 13 mm 的 ArUco 标签，共 24 个，ID 为 0–23。打印前查看网格和标签布局：
 
 ```bash
 pixi run -e reorient-deploy python deploy/reorient/tools/view_release_cube.py \
-  --cube wuji-mjlab-v2026.10.22-assets/reorient/hardware/cube.obj
+  --cube release-assets/reorient/hardware/cube.obj
 ```
 
-未安装 GitHub CLI 时，可在 [v2026.10.22 发布页](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.10.22)手动下载资源包，然后执行相同的解压步骤。
+未安装 GitHub CLI 时，可在 [v2026.12.8 发布页](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.12.8)手动下载资源包，然后执行相同的 `unzip` 与 `mv` 命令。
 
 ### 3.1 打印方块
 
-使用发布包中的 **Bambu Lab `.3mf`**，路径为 `wuji-mjlab-v2026.10.22-assets/reorient/hardware/cube.3mf`。文件包含几何及黑白双色材料分配，可将 24 个 ArUco 4×4 图案直接打印到方块表面。
+使用发布包中的 **Bambu Lab `.3mf`**，路径为 `release-assets/reorient/hardware/cube.3mf`。文件包含几何及黑白双色材料分配，可将 24 个 ArUco 4×4 图案直接打印到方块表面。
 
 1. 在 **Bambu Studio** 中打开 `.3mf`。
 2. 装入黑色和白色两种耗材，例如 PLA。检查 AMS 或外置料盘的分配，确保图案和底色对应正确的耗材。
@@ -225,7 +205,7 @@ pixi run -e reorient-deploy python deploy/reorient/tools/view_release_cube.py \
    # 从 wuji-mjlab 仓库根目录执行
    git clone https://github.com/AprilRobotics/apriltag-imgs
    cd apriltag-imgs
-   pixi run --manifest-path ../pixi.toml python tag_to_svg.py tag36h11/tag36_11_00000.png tag36_11_00000.svg --size=63mm
+   pixi run --manifest-path ../pixi.toml -e reorient-deploy python tag_to_svg.py tag36h11/tag36_11_00000.png tag36_11_00000.svg --size=63mm
    ```
 
 2. 使用 PNG 时，采用**最近邻插值**放大，不要使用抗锯齿缩放，以免模糊检测边缘。例如：
@@ -251,41 +231,19 @@ cd ..
 
 ### 5.1 手部安装
 
-将打印治具固定在铝合金蜂窝板上，再安装 Wuji Hand。保证腕部 AprilTag 面向相机，掌心上方留出约 20 cm 的方块运动空间，USB 线从腕后走线，避开相机视野。
+将打印治具固定在铝合金蜂窝板上，再安装 WUJI Hand。保证腕部 AprilTag 面向相机，掌心上方留出约 20 cm 的方块运动空间，USB 线从腕后走线，避开相机视野。
 
 ![手部与打印治具的侧面装配图，腕部 AprilTag 位于上方](images/hand-jig-side.jpg)
 
-**Wuji Hand 1 参考物料**：
-
-| 编号 | 规格 | 部件 | 数量 | 材料 | 表面处理 | 获取方式 |
-|---|---|---|---|---|---|---|
-| 1 | 350 × 200 × 13 mm | 铝合金蜂窝板 | 1 | AL6061-T6（SS） | 黑色阳极氧化 | 购买标准件 |
-| 2 | 见发布包 `base.3mf` | 打印底座 | 1 | PLA | — | 打印 |
-
-另需 4 颗 M6 内六角圆柱头螺钉，长度按板厚确定，参考长度为 16 mm。蜂窝板采用 **25 mm 间距的 M6 螺纹通孔网格**，边距 25 mm，共 13 × 7 排列的 91 个孔。可选用相同孔网格的标准板，无需专门加工。
+物料清单和尺寸见资源包中的 `hardware/hand1/assembly.pdf`（WUJI Hand 1）和 `hardware/hand2/assembly.pdf`（WUJI Hand 2）。
 
 **装配顺序**：
 
 1. 使用支持 PLA 的 FDM 打印机打印 `base.3mf`，文件内附 Bambu 打印配置。
-2. 将底座放在蜂窝板上，腕部安装槽朝前。底座的 4 个 φ6.60 mm 通孔及 φ11 mm 沉孔对应板上的 M6 螺纹孔。
+2. 将底座放在蜂窝板上，腕部安装槽朝前。底座的通孔及沉孔对应板上的 M6 螺纹孔。
 3. 通过沉孔装入 4 颗 M6 螺钉，将底座固定到板上。
-4. Wuji Hand 1 参考装配高度约 147 mm，手向后倾斜 10°，使静止时的腕部标签朝向相机。
+4. 手向后倾斜 10°，使静止时的腕部标签朝向相机。
 5. 将手固定到安装槽，线缆从腕后引出。
-
-合并资源包的 `hardware/hand1/` 包含 `assembly.pdf`、`assembly.step` 和 `base.3mf`，分别用于查看尺寸、编辑完整 CAD 和打印底座。以下为原 Wuji Hand 1 图纸中的参考数值；Wuji Hand 2 使用合并包自己的 `hardware/hand2/assembly.pdf`。
-
-| 项目 | Wuji Hand 1 参考值 |
-|---|---|
-| 装配高度（底座与蜂窝板） | 146.7 mm |
-| 手部后倾角 | 10.0° |
-| 图纸记录的总装配质量 | 约 14.3 kg，主要来自蜂窝板；实际成品需称量 |
-| 蜂窝板 | 350 × 200 × 13 mm，AL6061-T6，黑色阳极氧化 |
-| 孔网格 | 91 个 M6 螺纹通孔，25 mm 间距，13 × 7 排列 |
-| 底座外包尺寸 | 约 90（宽）× 93（深）× 134（高）mm |
-| 底座固定孔 | 4 个 φ6.60 通孔，φ11.0、深 6.8 的沉孔；另有 2 个 φ3.2 定位孔 |
-| 底座打印配置 | PLA，0.2 mm 层高，3 层壁，50% 填充，0.4 mm 喷嘴；详见 `base.3mf` |
-
-原图纸还注明未注公差按 GB/T1804-2000-F、未注表面粗糙度 Ra 3.2，以及去毛刺、倒角和 RoHS 2.0 / REACH 要求。加工时以所用代际的正式图纸为准；这些图纸标注不替代成品检验。相机布置尤其依赖后倾角和底座固定孔的位置。
 
 ### 5.2 相机安装
 
@@ -344,7 +302,7 @@ pixi run -e reorient-deploy python deploy/reorient/tools/camera_calibrate.py
 
 - 静止方块抖动：降低 `process_noise` 和 `alpha`，或提高 `measurement_noise`。
 - 快速翻转时位姿滞后：提高 `process_noise` 和 `alpha`，或降低 `measurement_noise`。
-- 频繁丢失方块：检查第 6 节标定结果，可结合重投影误差将 `pnp.reproj_threshold` 调整至例如 8.0 px；坐标轴不一致时，检查 `face_rotations` 和标签粘贴方向。
+- 频繁丢失方块：检查第 6 节标定结果，可结合重投影误差调高 `pnp.reproj_threshold`；坐标轴不一致时，检查 `face_rotations` 和标签粘贴方向。
 
 ## 8. 开始部署
 

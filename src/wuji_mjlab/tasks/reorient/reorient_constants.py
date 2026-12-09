@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Reorient constants for Wuji Hand 1.
+"""Reorient constants for WUJI Hand 1.
 
 The root rotation below reproduces the mount's ``R_y(-90°)`` relationship.
 """
@@ -13,7 +13,7 @@ REORIENT_PALM_NORMAL_AXIS = 0
 REORIENT_ROBOT_ROOT_POS = (0.0, 0.0, 0.5)
 REORIENT_ROBOT_ROOT_ROT = (0.70710678, 0.0, -0.70710678, 0.0)
 
-# Wuji Hand 1's reorient tag belongs to the task rig, not the shared robot XML.
+# WUJI Hand 1's reorient tag belongs to the task rig, not the shared robot XML.
 REORIENT_WRIST_TAG_POS = (0.0262, 0.0, -0.0563)
 REORIENT_WRIST_TAG_ROT = (0.70710678, 0.0, 0.70710678, 0.0)
 

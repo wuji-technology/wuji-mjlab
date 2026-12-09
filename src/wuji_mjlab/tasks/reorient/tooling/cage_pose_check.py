@@ -7,13 +7,11 @@ from __future__ import annotations
 import argparse
 import re
 from collections.abc import Sequence
-from functools import partial
 
 import mujoco
 import numpy as np
 
 from wuji_mjlab.assets.robots.wuji_hand.wuji_hand_cfg import wuji_hand_xml_path
-from wuji_mjlab.assets.robots.wuji_hand2.wuji_hand2_cfg import wuji_hand2_xml_path
 
 CUBE_HALF = 0.027
 CUBE_MASS = 0.120
@@ -26,24 +24,27 @@ def build_model(
   root_quat: tuple[float, float, float, float],
   cube_pos: tuple[float, float, float],
 ) -> mujoco.MjModel:
-  xml_path = (
-    wuji_hand2_xml_path(side) if hand == "wuji_hand2" else wuji_hand_xml_path(side)
-  )
   if hand == "wuji_hand2":
-    from wuji_mjlab.assets.robots.wuji_hand2.wuji_hand2_cfg import _get_spec
-    from wuji_mjlab.tasks.reorient.config.wuji_hand2.hand2_constants import (
-      get_hand2_reorient_spec,
+    from wuji_mjlab.tasks.reorient.config.wuji_hand2.env_cfgs import (
+      get_wuji_hand2_rig_cfg,
     )
 
-    spec = get_hand2_reorient_spec(partial(_get_spec, xml_path))
-  else:
+    spec = get_wuji_hand2_rig_cfg(side).spec_fn()
+  elif hand == "wuji_hand":
+    if side != "right":
+      raise ValueError("wuji_hand supports only --side right")
     from wuji_mjlab.assets.robots.wuji_hand.wuji_hand_cfg import _get_spec
 
-    spec = _get_spec(xml_path)
+    spec = _get_spec(wuji_hand_xml_path(side))
+  else:
+    raise ValueError(f"unsupported hand {hand!r}")
 
-  palm = spec.body(f"{side}_palm_link")
-  palm.pos = root_pos
-  palm.quat = root_quat
+  # Training wraps the whole hand in a mocap body carrying the root pose, which
+  # composes with the top body's own local pose; a frame reproduces that here.
+  root = spec.body(f"{side}_palm_link")
+  while root.parent.name != "world":
+    root = root.parent
+  root.set_frame(spec.worldbody.add_frame(pos=root_pos, quat=root_quat))
 
   cube = spec.worldbody.add_body(name="cube", pos=cube_pos)
   cube.add_freejoint(name="cube_free")
@@ -162,6 +163,7 @@ def get_task_joint_pos(hand: str) -> dict[str, float]:
 
 def get_task_root_pose(
   hand: str,
+  side: str = "right",
 ) -> tuple[
   tuple[float, float, float],
   tuple[float, float, float, float],
@@ -169,12 +171,13 @@ def get_task_root_pose(
   """Return the reorient task root pose for the requested hand generation."""
   if hand == "wuji_hand2":
     from wuji_mjlab.tasks.reorient.config.wuji_hand2.hand2_constants import (
-      REORIENT_HAND2_ROOT_POS,
-      REORIENT_HAND2_ROOT_ROT,
+      hand2_root_pose,
     )
 
-    return REORIENT_HAND2_ROOT_POS, REORIENT_HAND2_ROOT_ROT
+    return hand2_root_pose(side)
   if hand == "wuji_hand":
+    if side != "right":
+      raise ValueError("wuji_hand supports only --side right")
     from wuji_mjlab.tasks.reorient.reorient_constants import (
       REORIENT_ROBOT_ROOT_POS,
       REORIENT_ROBOT_ROOT_ROT,
@@ -189,7 +192,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
   parser.add_argument(
     "--hand", default="wuji_hand2", choices=("wuji_hand", "wuji_hand2")
   )
-  parser.add_argument("--side", default="right", choices=("right",))
+  parser.add_argument("--side", default="right", choices=("right", "left"))
   parser.add_argument(
     "--cube-pos", type=float, nargs=3, default=None, help="world cube start pos"
   )
@@ -199,7 +202,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> None:
   args = _parse_args(argv)
-  root_pos, root_quat = get_task_root_pose(args.hand)
+  root_pos, root_quat = get_task_root_pose(args.hand, args.side)
   joint_pos = get_task_joint_pos(args.hand)
 
   cube_pos = args.cube_pos

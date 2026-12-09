@@ -13,7 +13,7 @@ import mujoco
 import mujoco.viewer
 import numpy as np
 from wuji_reorient_deploy import config_loader, constants
-from wuji_reorient_deploy.constants import load_constants
+from wuji_reorient_deploy.constants import check_gen_side, load_constants
 from wuji_reorient_deploy.math_utils import quat_apply, quat_mul
 from wuji_reorient_deploy.repo_assets import REPO_ASSETS_DIR, load_hand_spec
 from wuji_reorient_deploy.zmq_bridge import CubeReceiver, GoalReceiver, JointReceiver
@@ -59,21 +59,52 @@ def _cube_tex_dir() -> Path:
   return _pkg_assets_root() / "objects" / "inhand_object" / "textures"
 
 
+def _place_palm(
+  spec: mujoco.MjSpec,
+  const: constants.Constants,
+  hand_side: str,
+  root_quat: np.ndarray,
+) -> None:
+  # The glove MJCF keeps the mount as the kinematic root with the palm as its
+  # child, so the world pose must be applied to that root, not to the palm.
+  palm = spec.body(f"{hand_side}_palm_link")
+  chain: list[mujoco.MjsBody] = []
+  root = palm
+  while root.parent.name != "world":
+    chain.append(root)
+    root = root.parent
+  palm_in_root_pos = np.zeros(3)
+  palm_in_root_quat = np.array([1.0, 0.0, 0.0, 0.0])
+  for body in reversed(chain):
+    palm_in_root_pos = palm_in_root_pos + quat_apply(
+      palm_in_root_quat, np.asarray(body.pos, dtype=np.float64)
+    )
+    palm_in_root_quat = quat_mul(
+      palm_in_root_quat, np.asarray(body.quat, dtype=np.float64)
+    )
+  root_body_quat = quat_mul(root_quat, palm_in_root_quat * [1.0, -1.0, -1.0, -1.0])
+  root.quat = root_body_quat.tolist()
+  root.pos = (const.root_pos - quat_apply(root_body_quat, palm_in_root_pos)).tolist()
+
+
 def _build_scene(
   const: constants.Constants, gen: int, hand_side: str, root_quat: np.ndarray
 ) -> mujoco.MjModel:
   spec = load_hand_spec(gen, hand_side)
+  if gen == 2:
+    for body in spec.bodies:
+      if body.name.endswith("_cover"):
+        for geom in body.geoms:
+          if not geom.contype and not geom.conaffinity:
+            geom.rgba = [0.95, 0.45, 0.08, 1.0]
   spec.visual.global_.offwidth = 1280
   spec.visual.global_.offheight = 960
 
+  _place_palm(spec, const, hand_side, root_quat)
   palm = spec.body(f"{hand_side}_palm_link")
-  palm.pos = const.root_pos.tolist()
-  palm.quat = root_quat.tolist()
 
   ghost_spec = load_hand_spec(gen, hand_side)
-  ghost_palm = ghost_spec.body(f"{hand_side}_palm_link")
-  ghost_palm.pos = const.root_pos.tolist()
-  ghost_palm.quat = root_quat.tolist()
+  _place_palm(ghost_spec, const, hand_side, root_quat)
   ghost_mat = ghost_spec.add_material(name="hand_ghost")
   ghost_mat.rgba = [0.1, 0.8, 1.0, 0.25]
   for geom in ghost_spec.geoms:
@@ -120,7 +151,7 @@ def _build_scene(
 
   wb.add_light(pos=[0, 0, 2.0], dir=[0, 0, -1], diffuse=[0.7, 0.7, 0.7])
   wb.add_light(pos=[0.6, -0.6, 1.5], dir=[-0.4, 0.4, -1], diffuse=[0.4, 0.4, 0.4])
-  # Wuji Hand 2 collision geoms inherit group 3, which the viewer hides; visualization
+  # WUJI Hand 2 collision geoms inherit group 3, which the viewer hides; visualization
   # geoms must override the inherited group.
   wb.add_geom(
     type=mujoco.mjtGeom.mjGEOM_PLANE,
@@ -265,7 +296,7 @@ def main() -> None:
     default=2,
     help="hand generation (default: 2)",
   )
-  ap.add_argument("--hand", choices=["right"], required=True)
+  ap.add_argument("--hand", choices=["right", "left"], required=True)
   ap.add_argument(
     "--tilt-deg",
     type=float,
@@ -279,6 +310,10 @@ def main() -> None:
     help="cube pose SUB port (default: config/control.yaml)",
   )
   args = ap.parse_args()
+  try:
+    check_gen_side(args.gen, args.hand)
+  except ValueError as e:
+    ap.error(str(e))
 
   const = load_constants(args.gen, args.hand)
   root_quat = _root_quat(const, args.tilt_deg)

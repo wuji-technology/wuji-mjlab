@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Shared scene helpers for the interactive Wuji Hand 2 reorient checks."""
+"""Shared scene helpers for the interactive WUJI Hand 2 reorient checks."""
 
 from __future__ import annotations
 
@@ -12,13 +12,13 @@ import numpy as np
 from wuji_mjlab.tasks.reorient.config.wuji_hand2.hand2_constants import (
   REORIENT_HAND2_CUBE_INIT_POS,
   REORIENT_HAND2_JOINT_POS,
-  add_frame_axes,
 )
+from wuji_mjlab.tasks.reorient.config.wuji_hand2.hand2_overrides import add_frame_axes
 
 
 def _namespace_mesh_files(robot: mujoco.MjSpec, namespace: str) -> None:
   source_assets = dict(robot.assets)
-  mesh_filenames = {Path(mesh.file).name for mesh in robot.meshes}
+  mesh_filenames = {Path(mesh.file).name for mesh in robot.meshes if mesh.file}
   assets_by_filename = {
     Path(key).name: value
     for key, value in source_assets.items()
@@ -31,6 +31,8 @@ def _namespace_mesh_files(robot: mujoco.MjSpec, namespace: str) -> None:
   }
 
   for mesh in robot.meshes:
+    if not mesh.file:
+      continue
     original_filename = Path(mesh.file).name
     try:
       asset_bytes = assets_by_filename[original_filename]

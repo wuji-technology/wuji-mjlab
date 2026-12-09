@@ -1,48 +1,51 @@
 ---
 title: Sim-to-real Deployment
-description: Run the trained reorient policy on the physical Wuji Hand — software pipeline, pose-estimation tuning, closed-loop control, and the end-to-end smoke test.
+description: Run the trained reorient policy on the physical WUJI Hand — software pipeline, pose-estimation tuning, closed-loop control, and the end-to-end smoke test.
 ---
 
-The deploy bridge runs the exported ONNX policy on a real Wuji Hand. A vision module reads the camera directly through the MVS SDK, tracks an ArUco-tagged cube anchored to a wrist AprilTag world frame, and publishes the pose over ZMQ. The `play_real` process subscribes to that pose, runs ONNX inference, and closes the loop by sending commands to the hand driver.
+The deploy bridge runs the exported ONNX policy on a real WUJI Hand. A vision module reads the camera directly through the MVS SDK, tracks an ArUco-tagged cube anchored to a wrist AprilTag world frame, and publishes the pose over ZMQ. The `play-real` process subscribes to that pose, runs ONNX inference, and closes the loop by sending commands to the hand driver.
 
 This page assumes the rig is already built and calibrated. If not, start with [Hardware Setup](../hardware).
 
 <Callout type="info">
-  You don't need to train to deploy. Download the pretrained `policy.onnx` and `policy_config.json` from [Releases](https://github.com/wuji-technology/wuji-mjlab/releases) and pass the `policy.onnx` path as `--ckpt`. The released policy is what produces the demo.
+  You don't need to train to deploy. Download the pretrained `policy.onnx` and `config.json` from [Releases](https://github.com/wuji-technology/wuji-mjlab/releases/latest) and pass the `policy.onnx` path as `--ckpt`. The released policy is what produces the demo.
 </Callout>
 
 ## Pipeline
 
 ```text
 +-----------------+       +------------------+       +-------------------+
-| Camera + tags   | -MVS->| cube observer    | -ZMQ->| play_real         |
-| (aruco+apriltag)|       | (cube_world_     |       | (policy + control |
-|                 |       |  observer.py)    |       |  + viewer)        |
+| Camera + tags   | -MVS->| cube observer    | -ZMQ->| play-real         |
+| (aruco+apriltag)|       | (cube_world_     |       | (policy+control)  |
+|                 |       |  observer.py)    |       |                   |
 +-----------------+       +------------------+       +-------------------+
                                                               |
                                                               v
-                                                       +--------------+
-                                                       | WujiHandDriver
-                                                       | (real hardware)
-                                                       +--------------+
+                                                       +-----------------+
+                                                       | WujiHand1Driver |
+                                                       | WujiHand2Driver |
+                                                       | (real hardware) |
+                                                       +-----------------+
 ```
 
-`RealHandEnv` subclasses mjlab's `ManagerBasedRlEnv`, so the same observation and action managers as training apply verbatim — no duplicated pipelines. Inside the env's `step()`, actions go to the hand driver, and observations come from a mix of joint state (via the driver) and cube pose (via ZMQ from the observer).
+`play-real` builds each observation with `ObsAssembler` from joint state (read through the hand driver) and the cube pose (received over ZMQ from the observer), and writes the joint targets through the driver. `--gen` selects `WujiHand1Driver` or `WujiHand2Driver`, both implementations of `HandDriverBase`.
 
 The ONNX policy loads through a loader that reads the sidecar JSON for control-mode parameters (`action_scale`, `ema_alpha`, `warmup_time_s`, `control_mode`, `history_len`, `ctrl_dt`) captured at export time. This keeps deploy inference identical to the sim policy that produced the ONNX.
 
 ## Run the Closed Loop
 
-After the hardware setup is complete, run each command in its own terminal, in order. `home` homes the hand and holds the default pose until Ctrl+C; exit it before starting `play-real`, which homes the hand again itself. `vision` and `play-real` both stay running, so they can't share a terminal. `home`, `play-real` and `render` default to Wuji Hand 2; for Wuji Hand 1, add `--gen 1` after `--hand right`.
+After the hardware setup is complete, run each command in its own terminal, in order. `home` homes the hand and holds the default pose until Ctrl+C; exit it before starting `play-real`, which homes the hand again itself. `vision` and `play-real` both stay running, so they can't share a terminal. `home`, `play-real` and `render` default to WUJI Hand 2; for WUJI Hand 1, add `--gen 1` after `--hand right`, and run `home` without `--ckpt`.
 
 ```bash
 # Terminal 1 — home and hold; Ctrl+C before starting play-real
-pixi run -e reorient-deploy home -- --hand right
+pixi run -e reorient-deploy home -- --hand right --ckpt <path-to.onnx>
 # Terminal 2 — cube observer, stays running (OpenCV preview)
 pixi run -e reorient-deploy vision
 # Terminal 3 — closed-loop control, stays running
 pixi run -e reorient-deploy play-real -- --hand right --ckpt <path-to.onnx>
 ```
+
+WUJI Hand 2 runs only in MIT_V2 and needs firmware 3.1.0 or later on the main controller and joints ([upgrade guide](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade)). `home` and `play-real` read the per-joint gains and torque limits from the `config.json` beside the ONNX policy, write them to the hand, read them back and power the hand only when every value matches. A WUJI Hand 2 policy whose `config.json` lacks `kp_nm_per_rad`, `kd_nm_s_per_rad` or `torque_limit_nm` is rejected; use a policy from this release's asset bundle, or train and export your own with this release's code.
 
 ## Pose-Estimation Tuning
 
@@ -55,27 +58,20 @@ Once the hardware is fixed, [`observer.yaml`](https://github.com/wuji-technology
 | `position_filter.alpha` | 0.8 | Low-pass in [0, 1], where 1.0 is no filter |
 | `pnp.reproj_threshold` | 6.0 px | Fits above this are dropped, and the cube goes lost |
 
-Two presets ship in `observer.yaml`:
-
-- **Agile** (fast response, more noise): `process_noise: 0.5`, `measurement_noise: 0.1`, `alpha: 0.8`
-- **Smooth** (stable, slower response): `process_noise: 0.01`, `measurement_noise: 2.0`, `alpha: 0.2`
-
-The shipped default is the agile preset, which is the configuration the trained policy was deployed against.
-
 Tuning by symptom:
 
-- Cube jitter when held still — switch to the smooth preset.
-- Pose lag during fast reorientation — switch to the agile preset.
-- Cube drops to lost repeatedly — raise `pnp.reproj_threshold` to ~8.0 px and re-check the camera intrinsics calibration. If axes look swapped, fix `face_rotations` in `cube_tags.json` or re-stick the offending tag.
+- Cube jitter when held still — lower `rotation_filter.process_noise` and `position_filter.alpha`, or raise `rotation_filter.measurement_noise`.
+- Pose lag during fast reorientation — raise `rotation_filter.process_noise` and `position_filter.alpha`, or lower `rotation_filter.measurement_noise`.
+- Cube drops to lost repeatedly — raise `pnp.reproj_threshold` and re-check the camera intrinsics calibration. If axes look swapped, fix `face_rotations` in `cube_tags.json` or re-stick the offending tag.
 
 ## End-to-End Smoke Test
 
-Walk these five checkpoints in order. If any fails, jump back to the indicated setup section before continuing. For Wuji Hand 1, add `--gen 1` to the `home`, `render` and `play-real` commands.
+Walk these five checkpoints in order. If any fails, jump back to the indicated setup section before continuing. For WUJI Hand 1, add `--gen 1` to the `home`, `render` and `play-real` commands, and run `home` without `--ckpt`.
 
 ### Step 1 — Home the Hand
 
 ```bash
-pixi run -e reorient-deploy home -- --hand right
+pixi run -e reorient-deploy home -- --hand right --ckpt <path-to.onnx>
 ```
 
 Expected: a smooth ramp to the default pose, 20 joints landing within ±2° of home, and a "holding at default pose" message; the hand holds the pose until Ctrl+C. Finger stutter or a hard stop means you should first stop control and cut actuator power so the joints are de-energized, then unplug and re-plug the USB cable and retry.
@@ -137,10 +133,9 @@ Expected: the ONNX policy loads; once `vision` delivers a cube pose, `play-real`
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Camera fails to open | MVS SDK not installed or `MVS_PYTHON_PATH` unset | Re-do the Hikvision MVS SDK setup, rerun the import smoke test |
-| Wrist AprilTag never detected | Lighting, wrong tag family, ID, or size | Confirm AprilTag36h11, ID 0, 48 mm, and raise lighting |
+| Wrist AprilTag never detected | Lighting, wrong tag family, ID, or size | Confirm AprilTag36h11, ID 0, 50.4 mm, and raise lighting |
 | World Sampling bar never fills | Wrist tag small or blurry | Reposition so the tag is ≥ 80 px wide, refocus |
 | Cube observer drops the cube often | Reprojection-error gate firing | Re-do the camera intrinsics calibration, verify the `cube_tags.json` face mapping with Step 4 |
 | Policy diverges on the first step | Tag orientation mismatch | Fix `face_rotations` in `cube_tags.json` or re-place the offending tag |
-| Hand judders during rollout | `ctrl_dt` mismatch between policy and hardware | Check the ONNX sidecar `ctrl_dt`, lower the hardware low-pass cutoff |
 
 For a deeper look at the task design behind the policy, see [Architecture](../architecture).

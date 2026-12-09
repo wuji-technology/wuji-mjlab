@@ -13,58 +13,48 @@ pixi run list-envs
 
 任务 ID 为 `WujiHand2_PenSpin`。
 
+转笔仿真使用 `wuji-hand2-2-description` 包中的已发布手套 MJCF `mjcf/right_with_glove.xml`。手套外壳按转笔自己的接触参数参与碰撞，厂商的全部接触排除都保留，手掌的 7 块外壳合并为一个凸包，与转方块相同。
+
 ## 数据集
 
-| 数据组 ID | 动作 | 数据集下载 |
-| --- | --- | --- |
-| `01_single_axis` | 单轴旋转 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) |
-| `02_continuous_single_axis` | 连续单轴旋转 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) |
-| `03_continuous_multi_axis` | 连续多轴旋转 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) |
-| `04_stable_grasp_rotation` | 稳定抓握旋转 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) |
-| `05_multi_axis_two_rotations` | 多轴两次旋转 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) |
+训练所需的动作数据随 [v2026.12.8 合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) 提供。下载并解压后，将 `pen_spin/data/rawdata/clips/` 复制到任务目录：
 
-5 组共 40 段轨迹及各组 recipe 随 [v2026.10.22 合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) 提供。解压后，将 `pen_spin/data/rawdata/clips/` 与 `pen_spin/data/recipe/` 分别复制到下方任务目录的对应位置。各组轨迹数依次为 10、4、9、10、7。本地已有这些数据时可直接使用。5 组配套 checkpoint 已包含在 `pen_spin/checkpoints/`，下载与放置说明见 [部署](deploy_zh.md)。
+```bash
+# 需要 GitHub CLI（https://cli.github.com）和 unzip
+# release-assets 目录已是本版本时，跳过下面三条命令
+gh release download v2026.12.8 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.12.8-assets.zip'
+unzip wuji-mjlab-v2026.12.8-assets.zip
+mv -T wuji-mjlab-v2026.12.8-assets release-assets
+mkdir -p src/wuji_mjlab/tasks/pen_spin/data/rawdata
+cp -r release-assets/pen_spin/data/rawdata/clips src/wuji_mjlab/tasks/pen_spin/data/rawdata/
+```
+
+训练默认使用仓库自带的 recipe `data/recipe/03_continuous_multi_axis.json`，对应连续多轴旋转。资源包中的策略位于 `pen_spin/checkpoints/`，放置说明见 [部署](deploy_zh.md)。
 
 ```text
 src/wuji_mjlab/tasks/pen_spin/data/
 ├── rawdata/clips/
-│   ├── 01_single_axis/
-│   │   ├── index.json
-│   │   ├── clip_001.npz
-│   │   └── ...
-│   ├── 02_continuous_single_axis/
-│   ├── 03_continuous_multi_axis/
-│   ├── 04_stable_grasp_rotation/
-│   └── 05_multi_axis_two_rotations/
+│   └── 03_continuous_multi_axis/
+│       ├── index.json
+│       ├── clip_001.npz
+│       └── ...
 └── recipe/
     └── 03_continuous_multi_axis.json
 ```
 
-轨迹以 NPZ 格式提供，帧间隔为 **0.02 s（50 Hz）**。将数据包中的 `clips/` 放入 `data/rawdata/`；保持每组的 `index.json`、NPZ 文件名和内容一致。训练程序会根据索引读取轨迹并校验 SHA-256。
-
-## 选择已发布的动作组
-
-使用随包提供的轨迹选择文件。以第三组（连续多轴旋转）为例，在终端中设置：
-
-```bash
-TASK=src/wuji_mjlab/tasks/pen_spin
-GROUP=03_continuous_multi_axis
-RECIPE="$TASK/data/recipe/$GROUP.json"
-```
-
-使用其他已发布动作组时，将 `GROUP` 改为上表对应的 ID，并重新设置 `RECIPE`。训练和回放通过 `env.commands.motion.recipe_path` 读取随包提供的 JSON。
+轨迹以 NPZ 格式提供，帧间隔为 **0.02 s（50 Hz）**。将数据包中的 `clips/` 放入 `data/rawdata/`；保持 `index.json`、NPZ 文件名和内容不变。训练程序会根据索引读取轨迹并校验 SHA-256。片段放在包外时，用 `env.commands.motion.clips_root=<目录>` 指定目录，其下是 `03_continuous_multi_axis/index.json` 与对应的 `clip_*.npz`；路径不存在或 SHA-256 校验失败会直接报错，不会回退到包内路径。
 
 ## 启动训练
 
 ```bash
 pixi run train --task WujiHand2_PenSpin \
   --agent.logger tensorboard --agent.upload-model False \
-  env.commands.motion.recipe_path="$RECIPE" \
-  env.scene.num_envs=4096 agent.max_iterations=10000 \
-  agent.run_name="PenSpin_$GROUP"
+  agent.run_name="PenSpin"
 ```
 
-**建议训练到约 10,000 次 PPO 迭代，转笔效果通常会更稳定**。根据跟踪误差和回放效果选择 checkpoint。显存不足时，将 `env.scene.num_envs` 降为 `2048` 或 `1024`。
+显存不足时，降低 `env.scene.num_envs`。
+
+扰动强度随训练进度增强：物体随机外力、指尖随机推力、随机冻结部分关节目标，以及复位时笔的滑动与滚转扰动，在前 10% 的 `agent.max_iterations` 内关闭，之后线性增强，到 60% 时达到满强度。修改 `agent.max_iterations` 会按比例缩放这一进度。从 checkpoint 续训时，进度按总迭代数计算：checkpoint 的迭代数加上 `agent.max_iterations`。
 
 训练日志与 checkpoint 保存在：
 
@@ -72,25 +62,25 @@ pixi run train --task WujiHand2_PenSpin \
 logs/rsl_rl/wuji_pen_spin_hand2/<时间>_<run_name>/
 ├── model_*.pt
 └── params/
+    ├── actuator_gains.yaml
     ├── agent.yaml
     └── env.yaml
 ```
 
-默认每 500 次迭代保存一次 checkpoint。保留完整训练目录及使用的 recipe。若使用 W&B，先显式设置 `WANDB_PROJECT` 和 `WANDB_API_KEY` 环境变量，并将 `--agent.logger tensorboard` 改为 `--agent.logger wandb`。缺失或空值会报错并停止训练，本机缓存登录凭据不能代替这些变量。TensorBoard 不需要这些变量。
+默认每 500 次迭代保存一次 checkpoint。保留完整训练目录。若使用 W&B，先显式设置 `WANDB_PROJECT` 和 `WANDB_API_KEY` 环境变量，并将 `--agent.logger tensorboard` 改为 `--agent.logger wandb`。缺失或空值会报错并停止训练，本机缓存登录凭据不能代替这些变量。TensorBoard 不需要这些变量。
 
 ## 回放预训练或自行训练的策略
 
-选择与 recipe 对应的 checkpoint。以下以自行训练的结果为例，请将 `<run>` 和文件名替换为实际名称：
+以下以自行训练的结果为例，请将 `<run>` 和文件名替换为实际名称：
 
 ```bash
-CHECKPOINT="logs/rsl_rl/wuji_pen_spin_hand2/<run>/model_9999.pt"
+CHECKPOINT="logs/rsl_rl/wuji_pen_spin_hand2/<run>/model_3999.pt"
 
 pixi run play --task WujiHand2_PenSpin \
-  --checkpoint-file "$CHECKPOINT" \
-  env.commands.motion.recipe_path="$RECIPE"
+  --checkpoint-file "$CHECKPOINT"
 ```
 
-使用自己的训练结果时，将 `CHECKPOINT` 改为 `logs/rsl_rl/...` 下的 PT 文件。回放使用随包提供的分组选择文件，观察是否完成参考动作、保持抓握，以及是否出现明显抖动或掉笔。
+使用自己的训练结果时，将 `CHECKPOINT` 改为 `logs/rsl_rl/...` 下的 PT 文件。
 
 ## 导出 ONNX
 
@@ -100,6 +90,6 @@ pixi run export-onnx "$CHECKPOINT"
 
 导出后，在 checkpoint 所在目录生成 `policy.onnx` 和 `config.json`。保留配套配置，真机部署使用导出的 ONNX。
 
-部署使用仓库提供的 [`pen_spin_policy.json`](../../../../../deploy/pen_spin/config/pen_spin_policy.json)，控制频率为 50 Hz。导出的 `config.json` 随模型保留，运行时不会自动读取该文件。
+导出还会把 `joint_order` 以及训练所用模型的执行器增益与力矩上限写入 `config.json`，键为 `kp_nm_per_rad`（N·m/rad）、`kd_nm_s_per_rad`（N·m·s/rad）和 `torque_limit_nm`（N·m），每个键是按 `joint_order` 排列的 20 个数。它们取自 `params/actuator_gains.yaml`（训练开始时按仿真模型的增益写出），所以训练之后代码里的增益再改，也不会改变已导出的策略。记录里的 `joint_order` 必须与策略的关节顺序逐项一致，不一致或记录损坏时导出中止。没有该记录的运行（例如本版本之前训练的 checkpoint）无法导出：请使用本版本资源包里的策略，或用本版本的代码重新训练；请把 `params/` 与 checkpoint 一起保留。`config.json` 中的控制设置取自 `params/env.yaml`：`ctrl_dt`（`decimation` × `timestep`，本任务为 0.02 s，即 50 Hz）、`action_scale`、`action_residual_clip` 和 `action_ema_alpha`。部署从 ONNX 旁边的 `config.json` 读取这些设置和增益，缺少时会拒绝该策略，因此该文件必须随模型保留；缺少这些字段的策略无法部署，请使用本版本资源包中的策略，或用本版本的代码训练并导出你自己的策略。
 
-下一步：按 [部署](deploy_zh.md) 导出或选取策略并部署到真机。
+下一步：按 [部署](deploy_zh.md) 在真机上运行策略。

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Reorient environment configuration for Wuji Hand."""
+"""Reorient environment configuration for WUJI Hand."""
 
 from mjlab.envs import ManagerBasedRlEnvCfg
 from mjlab.scene import SceneCfg
@@ -12,7 +12,9 @@ from wuji_mjlab.tasks.reorient.reorient_constants import REORIENT_PALM_NORMAL_AX
 from wuji_mjlab.tasks.reorient.reorient_terms import (
   HAND1_DISTAL_FINGER_OBJECT_BODY_NAMES,
   HAND1_FINGER_CONTACT_PARAM_GEOMS,
+  HAND1_FRICTION_DR_GEOMS,
   HAND1_GEOM_SIZE_DR_GEOMS,
+  HAND1_PALM_OBJECT_BODY_NAMES,
   HAND1_SOFT_PAD_GEOMS,
   HAND1_TIP_COLLISION_GEOMS,
   HAND1_TIP_CONTACT_BODY_NAMES,
@@ -60,6 +62,8 @@ _PLAY_DISABLED_EVENTS = frozenset(
     "robot_geom_size",
     "contact_params_palm_thumb",
     "contact_params_fingers",
+    "contact_surface_jitter_startup",
+    "contact_surface_jitter_reset",
     "object_size",
     "object_mass",
     "pd_gains",
@@ -83,8 +87,13 @@ def make_reorient_env_cfg(
     str, ...
   ] = HAND1_DISTAL_FINGER_OBJECT_BODY_NAMES,
   finger_contact_param_geoms: tuple[str, ...] = HAND1_FINGER_CONTACT_PARAM_GEOMS,
+  friction_dr_geoms: tuple[str, ...] = HAND1_FRICTION_DR_GEOMS,
+  undesired_object_contact_bodies: tuple[str, ...] = UNDESIRED_OBJECT_CONTACT_BODIES,
+  palm_object_body_names: tuple[str, ...] = HAND1_PALM_OBJECT_BODY_NAMES,
   cage_up_axis: int = REORIENT_PALM_NORMAL_AXIS,
+  cage_up_sign: float = 1.0,
   robot_tilt_pivot_in_root: tuple[float, float, float] | None = None,
+  surface_jitter_geoms: tuple[str, ...] = (),
 ) -> ManagerBasedRlEnvCfg:
   """Create Reorient task configuration.
 
@@ -92,7 +101,9 @@ def make_reorient_env_cfg(
     play: If True, switch to evaluation defaults (small num_envs, longer episode, debug viz, no policy obs noise, all startup DR / interval disturbance events stripped, curriculum cleared).
     geom_size_dr_geoms: Pass ``None`` for mesh collision geoms; ``randomize_geom_size_uniform`` only supports primitives.
     cage_up_axis: Palm-frame axis aligned with the hand's surface normal.
-    robot_tilt_pivot_in_root: Wuji Hand 2's mount point in its palm-root frame; reset pitch rotates about world Y through that point when set."""
+    cage_up_sign: +1 when the palm's outward normal is +cage_up_axis in the palm frame, -1 for the mirrored left WUJI Hand 2.
+    robot_tilt_pivot_in_root: Pivot in the entity-root frame; reset pitch rotates about world Y through that point when set. WUJI Hand 2's root is the vendor mount, so the pivot is its origin.
+    surface_jitter_geoms: Cover and pad geoms translated by a small random offset at startup and on every reset; empty adds no jitter."""
   observations = build_reorient_observations(
     history_length=_HISTORY_LENGTH,
     tip_body_names=TIP_BODY_NAMES,
@@ -103,23 +114,29 @@ def make_reorient_env_cfg(
     soft_pad_geoms=soft_pad_geoms,
     geom_size_dr_geoms=geom_size_dr_geoms,
     finger_contact_param_geoms=finger_contact_param_geoms,
+    friction_dr_geoms=friction_dr_geoms,
     robot_tilt_pivot_in_root=robot_tilt_pivot_in_root,
+    surface_jitter_geoms=surface_jitter_geoms,
   )
   rewards = build_reorient_rewards(
     tip_site_names=TIP_SITE_NAMES,
     cage_up_axis=cage_up_axis,
+    cage_up_sign=cage_up_sign,
   )
   terminations = build_reorient_terminations()
   curriculum = build_reorient_curriculum()
   metrics = build_reorient_metrics(
-    tip_site_names=TIP_SITE_NAMES, palm_normal_axis=cage_up_axis
+    tip_site_names=TIP_SITE_NAMES,
+    palm_normal_axis=cage_up_axis,
+    palm_normal_sign=cage_up_sign,
   )
   sensors = build_reorient_sensors(
     tip_collision_geoms=tip_collision_geoms,
     tip_body_names=TIP_BODY_NAMES,
     distal_finger_object_body_names=distal_finger_object_body_names,
     tip_contact_body_names=tip_contact_body_names,
-    undesired_object_contact_bodies=UNDESIRED_OBJECT_CONTACT_BODIES,
+    undesired_object_contact_bodies=undesired_object_contact_bodies,
+    palm_object_body_names=palm_object_body_names,
     palm_subtree_body=palm_subtree_body,
   )
 
@@ -148,8 +165,8 @@ def make_reorient_env_cfg(
       azimuth=90.0,
     ),
     sim=SimulationCfg(
-      nconmax=180,
-      njmax=1500,
+      nconmax=64,
+      njmax=256,
       mujoco=MujocoCfg(
         timestep=0.01,
         iterations=10,

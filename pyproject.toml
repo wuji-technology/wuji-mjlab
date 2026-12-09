@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wuji-mjlab"
-version = "0.1.0"
-description = "Reinforcement learning and sim-to-real deployment for the Wuji Hand dexterous manipulation platform, built on mjlab and MuJoCo Warp."
+version = "2026.12.8"
+description = "Reinforcement learning and sim-to-real deployment for the WUJI Hand dexterous manipulation platform, built on mjlab and MuJoCo Warp."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -52,9 +52,6 @@ wuji_mjlab = [
 [tool.pytest.ini_options]
 # The training environment intentionally excludes deploy distributions; cross-side tests import their sources.
 pythonpath = ["deploy/reorient"]
-markers = [
-    "slow: marks tests as slow / pollutes mujoco_warp global state (deselect with -m 'not slow')",
-]
 
 [tool.ruff]
 indent-width = 2

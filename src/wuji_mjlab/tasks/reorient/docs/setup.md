@@ -6,17 +6,17 @@
 
 | Resource | Download | Bundle directory |
 |---|---|---|
-| Cube models, print files and textures | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `reorient/hardware/` |
-| Wuji Hand 1 mounting jig | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `hardware/hand1/` |
-| Wuji Hand 2 mounting jig | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `hardware/hand2/` |
+| Cube models, print files and textures | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) | `reorient/hardware/` |
+| WUJI Hand 1 mounting jig | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) | `hardware/hand1/` |
+| WUJI Hand 2 mounting jig | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) | `hardware/hand2/` |
 
-The existing hardware walkthrough describes the Wuji Hand 1 reference rig. Checkpoint Release links are maintained in [Deploy](deploy.md).
+Checkpoint Release links are maintained in [Deploy](deploy.md).
 
 <p align="center">
   <img src="assets/deploy.gif" width="80%" alt="Cube reorientation reference rig" />
 </p>
 
-The shared jigs are under `hardware/hand1/` and `hardware/hand2/` at the bundle root. The Hand 2 jig is shared by Reorient and PenSpin. Use the matching drawings and base for Wuji Hand 2; the detailed dimensions below describe the Wuji Hand 1 reference rig.
+The shared jigs are under `hardware/hand1/` and `hardware/hand2/` at the bundle root. The Hand 2 jig is shared by Reorient and PenSpin. Use the matching drawings and base for WUJI Hand 2.
 
 ## 1. Bill of materials
 
@@ -60,10 +60,14 @@ section 5 geometry checks pass.
   workflow and the exact dimension convention.
   (The 24 cube-face ArUco tiles are *not* stickers — they are baked into
   the shipped Bambu Lab `.3mf` via dual-material printing; see section 3.1.)
-- **Wuji Hand right-hand**. Contact Wuji Technology directly;
-  `wujihandpy==1.5.1` expects the Wuji Hand firmware revision matching
+- **WUJI Hand right-hand**. Contact Wuji Technology directly;
+  `wujihandpy==1.5.1` expects the WUJI Hand firmware revision matching
   `wuji_reorient_deploy/drivers/hand1.py`. The host connects via a single USB cable (the hand
   exposes a USB CDC interface on STMicroelectronics vendor ID 0483).
+- **WUJI Hand 2, right hand**. Use the shared `hardware/hand2/` jig and matching
+  assembly drawing. Deployment drives it only in MIT_V2, which needs firmware
+  3.1.0 or later on the main controller and the joints
+  ([upgrade guide](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade)).
 - **Hand mounting jig** — 3D-printed PLA base bolted to an aluminum
   honeycomb breadboard. Detailed BOM and assembly in section 5.1; CAD
   shipped with the release attachment (see [Releases](https://github.com/wuji-technology/wuji-mjlab/releases)).
@@ -71,10 +75,8 @@ section 5 geometry checks pass.
   tags baked into the faces (matches `cube_tags.json`). Fabrication
   details in section 3; CAD shipped with the release attachment (see
   [Releases](https://github.com/wuji-technology/wuji-mjlab/releases)).
-- **Computer**: Ubuntu 22.04 x86_64, NVIDIA sm_80+ GPU (Ampere+), CUDA
-  12.8, at least 2 free USB ports (one for the camera, one for the Hand).
 
-> All Wuji-fabricated parts (cube, jig) are open source under Apache 2.0;
+> All WUJI-fabricated parts (cube, jig) are open source under Apache 2.0;
 > commercial alternatives work as long as cube edge = 54 mm and tag sizes
 > match [`deploy/reorient/config/cube_tags.json`](../../../../../deploy/reorient/config/cube_tags.json).
 
@@ -122,41 +124,12 @@ you should have:
 - `/opt/MVS/Samples/64/Python/MvImport/` — Python bindings
 - `/opt/MVS/bin/MVS` — GUI for device discovery and live preview
 
-**Post-install system tuning** (required to sustain the 90 FPS capture
-configured in `camera.yaml`):
+Keep camera capture above 60 FPS; the `vision` preview shows the rate as `Observer FPS`.
 
-```bash
-# USB-3 cameras: install udev rules + raise USB scheduling priority
-sudo /opt/MVS/bin/set_usb_priority.sh
-
-# GigE cameras only: raise kernel socket buffer to prevent frame drops
-sudo /opt/MVS/bin/set_socket_buffer_size.sh
-```
-
-**Shell environment**. The MVS installer writes its exports to
-`/etc/profile.d/MVS_*.sh`, but that file is only loaded by **login**
-shells. zsh and most terminal-launched bash sessions are non-login, so
-the variables are silently missing and the Python binding will throw
-`TypeError: unsupported operand type(s) for +: 'NoneType' and 'str'` on
-import. Set the variables in the current terminal first:
+**Shell environment**. In a non-login terminal, first run:
 
 ```bash
 export MVCAM_COMMON_RUNENV=/opt/MVS/lib
-export LD_LIBRARY_PATH="/opt/MVS/lib/64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-```
-
-Add these two lines to the rc file for your shell (`~/.bashrc` or `~/.zshrc`) for future terminals. Override stale installation paths as well; `MVCAM_COMMON_RUNENV` points to `lib/`, not `lib/64/`.
-
-| Variable | Role |
-|---|---|
-| `MVCAM_COMMON_RUNENV` | Read by the Hikvision Python binding to locate `libMvCameraControl.so`. |
-| `LD_LIBRARY_PATH` | Linux dynamic linker search path; required so the MVS shared libraries' transitive deps resolve. |
-
-Confirm:
-
-```bash
-echo $MVCAM_COMMON_RUNENV          # /opt/MVS/lib
-echo $LD_LIBRARY_PATH | tr ':' '\n' | grep MVS   # contains /opt/MVS/lib/64
 ```
 
 **Verify the install**:
@@ -171,27 +144,23 @@ python3 -c "import sys; sys.path.insert(0, '/opt/MVS/Samples/64/Python'); from M
 
 Troubleshooting:
 
-- `ModuleNotFoundError: MvImport` — SDK path is wrong; either reinstall to
-  `/opt/MVS/` or set `MVS_PYTHON_PATH=/path/to/MVS/Samples/64/Python`.
+- `MvImport not found` — either reinstall to `/opt/MVS/` or set
+  `MVS_PYTHON_PATH=/path/to/MVS/Samples/64/Python`.
 - `TypeError: unsupported operand type(s) for +: 'NoneType' and 'str'` on
   `MvCameraControl_class` import — `MVCAM_COMMON_RUNENV` is unset; see
   the "Shell environment" subsection above.
-- GUI lists no camera — re-run `set_usb_priority.sh`, check cable, add your
-  user to `plugdev`/`dialout` groups, and confirm hardware visibility with
-  `lsusb | grep -i hikvis` (USB-3) or `arp -a | grep -i hikvis` (GigE).
 
 ### 2.3 Deploy environment
 
-`pixi install -e reorient-deploy` from the repo root pulls in (see
-[`pixi.toml`](../../../../../pixi.toml) `[feature.reorient-deploy.pypi-dependencies]`):
-`opencv-contrib-python>=4.13` (ArUco + IPPE), `pupil-apriltags>=1.0`
-(wrist tag), `pyzmq>=27.0` (cube/goal pub-sub), `glfw>=2.10` (passive
-MuJoCo viewer), `wujihandpy==1.5.1` (Wuji Hand driver), `pyyaml>=6.0`.
-Smoke-test:
+Run `pixi install -e reorient-deploy` from the repo root. Smoke-test:
 
 ```bash
 pixi run -e reorient-deploy python -c "import cv2, pupil_apriltags, zmq, wujihandpy; print(cv2.__version__)"
 ```
+
+The WUJI Hand 1 model is read from the `wuji-description` submodule, which is not
+fetched by default. Before running anything with `--gen 1`, run
+`git submodule update --init src/wuji_mjlab/assets/robots/wuji-description`.
 
 ## 3. Cube fabrication
 
@@ -200,9 +169,10 @@ release-bundled assets. Download the release zip:
 
 ```bash
 # Requires the GitHub CLI (https://cli.github.com) and unzip.
-# Run once in a directory without an existing wuji-mjlab-v2026.10.22-assets folder.
-gh release download v2026.10.22 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.10.22-assets.zip'
-unzip wuji-mjlab-v2026.10.22-assets.zip
+# Run once in a directory without an existing release-assets folder.
+gh release download v2026.12.8 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.12.8-assets.zip'
+unzip wuji-mjlab-v2026.12.8-assets.zip
+mv -T wuji-mjlab-v2026.12.8-assets release-assets
 ```
 
 The cube bundle is
@@ -214,26 +184,25 @@ Before printing, inspect the bundled cube mesh and its 24-tag layout:
 
 ```bash
 pixi run -e reorient-deploy python deploy/reorient/tools/view_release_cube.py \
-  --cube wuji-mjlab-v2026.10.22-assets/reorient/hardware/cube.obj
+  --cube release-assets/reorient/hardware/cube.obj
 ```
 
 > Without the `gh` CLI, browse to the
-> [v2026.10.22 release page](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.10.22),
-> download the `wuji-mjlab-v2026.10.22-assets.zip` attachment manually, then run
-> the same `unzip` command from this directory.
+> [v2026.12.8 release page](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.12.8),
+> download the `wuji-mjlab-v2026.12.8-assets.zip` attachment manually, then run
+> the same `unzip` and `mv` commands from this directory.
 
 ### 3.1 3D-printing the cube
 
 **Use the shipped Bambu Lab `.3mf`** (in the release attachment
-at `wuji-mjlab-v2026.10.22-assets/reorient/hardware/cube.3mf`) — it contains the cube
+at `release-assets/reorient/hardware/cube.3mf`) — it contains the cube
 geometry plus the dual-material assignments that print the 24 ArUco
 4×4 tag patterns directly into the faces. No stickers, no glue, no
 alignment fuss.
 
 Workflow:
 
-1. Open the file in **Bambu Studio**, or drag it onto a connected Bambu
-   printer (Bambu's printer firmware can slice `.3mf` files in place).
+1. Open the file in **Bambu Studio**.
 2. Load **two filaments**: one **black**, one **white** (PLA is fine).
    The slicer will prompt for AMS / external-spool slot assignment — the
    `.3mf` declares which logical slot is "tag" vs "base", confirm the
@@ -325,8 +294,7 @@ on the same face can raise reprojection error and trigger the PnP gate.
 ## 4. Wrist AprilTag
 
 The cube observer defines the world (wrist) frame from a single
-AprilTag36h11 marker rigidly mounted to the wrist plate
-(`cube_world_observer.py`: "World frame defined by AprilTag ID 0").
+AprilTag36h11 marker rigidly mounted to the wrist plate.
 Required specs (hardcoded): family **AprilTag36h11**, ID **0**,
 **tag size 50.4 mm** (`WORLD_TAG_SIZE = 0.0504`). The AprilTag library
 uses tag size as the metric scale, so printing-scale errors propagate
@@ -372,7 +340,7 @@ of the 8 × 8-cell black frame: 50.4 mm, or 6.3 mm per cell. The complete
    # Start from the wuji-mjlab repository root
    git clone https://github.com/AprilRobotics/apriltag-imgs
    cd apriltag-imgs
-   pixi run --manifest-path ../pixi.toml python tag_to_svg.py tag36h11/tag36_11_00000.png tag36_11_00000.svg --size=63mm
+   pixi run --manifest-path ../pixi.toml -e reorient-deploy python tag_to_svg.py tag36h11/tag36_11_00000.png tag36_11_00000.svg --size=63mm
    ```
 
 2. **Scale without antialiasing.** If you stay with the PNG, upscale
@@ -417,68 +385,28 @@ cd ..
 
 ### 5.1 Hand mounting
 
-The Wuji Hand sits on a 3D-printed jig bolted to an aluminum honeycomb
+The WUJI Hand sits on a 3D-printed jig bolted to an aluminum honeycomb
 breadboard. The jig exposes the wrist AprilTag to the camera and gives
 the cube ~20 cm of clear space above the palm. Route the Hand's USB cable
 behind the wrist, out of the camera's field of view.
 
-![Hand on jig, side view — assembled Wuji Hand on the 3D-printed jig with the wrist AprilTag mounted on top](images/hand-jig-side.jpg)
+![Hand on jig, side view — assembled WUJI Hand on the 3D-printed jig with the wrist AprilTag mounted on top](images/hand-jig-side.jpg)
 
-**Bill of materials**:
-
-| # | Part / spec | Component | Qty | Material | Finish | Type |
-|---|---|---|---|---|---|---|
-| 1 | 350 × 200 × 13 mm | Aluminum honeycomb breadboard | 1 | AL6061-T6 (SS) | Anodized black | Off-the-shelf |
-| 2 | see `base.3mf` (release attachment) | 3D-printed base | 1 | PLA | — | Print |
-
-Plus 4× M6 socket-head screws (length depending on breadboard
-thickness — 16 mm typical) for fixing the base to the breadboard.
-
-The breadboard is a standard catalog part — a 350 × 200 × 13 mm
-AL6061-T6 aluminum honeycomb plate, anodized black, drilled with an
-**M6 tapped through-hole grid on a 25 mm pitch** (25 mm edge margin,
-91 holes in a 13 × 7 array). Any plate matching that grid substitutes;
-no custom machining is needed on the breadboard itself.
+The bill of materials and dimensions are in `hardware/hand1/assembly.pdf` (WUJI Hand 1) and `hardware/hand2/assembly.pdf` (WUJI Hand 2) of the asset bundle.
 
 **Assembly**:
 1. Print `base.3mf` (from the release attachment) on a PLA-capable
    FDM printer — Bambu Lab profile is bundled in the file.
 2. Place the base on the aluminum honeycomb breadboard with the
-   wrist-mount cradle facing forward. The base has four φ6.60 mm
-   through-holes + φ11 mm counterbores aligned with the M6 thread
+   wrist-mount cradle facing forward. The base has four
+   through-holes + counterbores aligned with the M6 thread
    grid on the breadboard.
 3. Bolt the base down with four M6 socket-head screws through the
    counterbores into the breadboard.
-4. The assembled stack is about 147 mm tall and tilts the Wuji Hand
-   back by 10° so the wrist tag faces the camera at rest.
-5. Strap the Wuji Hand into the cradle; route the Hand's USB cable
+4. The assembled stack tilts the WUJI Hand back by 10° so the wrist tag
+   faces the camera at rest.
+5. Strap the WUJI Hand into the cradle; route the Hand's USB cable
    behind the wrist out of camera view.
-
-**Dimensioned reference.** The release attachment's
-`hardware/hand1/` directory ships `assembly.pdf` (the dimensioned
-assembly drawing), `assembly.step` (the full STEP solid — open it in
-any CAD viewer to measure or remix) and `base.3mf` (the printable
-base). If you reproduce from scratch rather than from the shipped CAD,
-these are the key numbers off the drawing (all mm):
-
-| Dimension | Value |
-|---|---|
-| Assembled height (base + breadboard) | **146.7 mm** |
-| Hand back-tilt at rest | **10.0°** |
-| Total assembly mass | ~14.3 kg (dominated by the breadboard) |
-| Breadboard | 350 × 200 × 13 mm, AL6061-T6, anodized black |
-| Breadboard hole grid | 91 × M6 tapped through-holes, 25 mm pitch, 13 × 7 array |
-| 3D-printed base bounding box | ~90 (W) × 93 (D) × 134 (H) mm |
-| Base → breadboard fixing | 4 × M6 SHCS through φ6.60 clearance holes, φ11.0 ↧ 6.8 counterbore (head recess); 2 × φ3.2 locating holes |
-| Base print profile | PLA, 0.2 mm layer, 3 walls, 50 % infill, 0.4 mm nozzle (Bambu profile bundled in `base.3mf`) |
-
-General fabrication notes from the drawing: untoleranced dimensions
-follow **GB/T1804-2000-F** (e.g. ±0.10 over 18–50 mm, ±0.20 over
-120–250 mm) with an Ra 3.2 unspecified surface finish; deburr/chamfer
-all sharp edges; the part is RoHS 2.0 / REACH compliant. Functionally,
-only the **10° back-tilt** and the **counterbore pattern** matter for
-camera framing and a flush bolt-down — the rest is reproduction
-convenience.
 
 ### 5.2 Camera mounting
 
@@ -589,8 +517,8 @@ gives you four knobs to trade noise vs. lag.
   raise `measurement_noise`.
 - Pose lag during fast reorientation → raise `process_noise` and `alpha`
   and/or lower `measurement_noise`.
-- Cube drops to "lost" repeatedly → raise `pnp.reproj_threshold` to e.g.
-  8.0 px **and** re-check section 6 intrinsics; if axes look swapped,
+- Cube drops to "lost" repeatedly → raise `pnp.reproj_threshold` **and**
+  re-check section 6 intrinsics; if axes look swapped,
   fix `cube_tags.json::face_rotations` or re-stick the offending tag.
 
 ## 8. Continue to deployment

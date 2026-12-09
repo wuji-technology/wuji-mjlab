@@ -111,12 +111,12 @@ def parse_axis_remap(remap_str):
 CUBE_FRAME_CORRECTION = None
 
 FACE_COLORS = {
-    'TOP':    ('Cyan',   (255, 255, 0)),    # BGR
-    'BOTTOM': ('Blue',   (255, 0, 0)),
-    'FRONT':  ('Red',    (0, 0, 255)),
-    'BACK':   ('White',  (255, 255, 255)),
-    'LEFT':   ('Green',  (0, 255, 0)),
-    'RIGHT':  ('Yellow', (0, 255, 255)),
+    'TOP':    ('Green',  (0, 160, 0)),    # BGR
+    'BOTTOM': ('Black',  (0, 0, 0)),
+    'FRONT':  ('Cyan',   (210, 160, 30)),
+    'BACK':   ('Red',    (0, 0, 255)),
+    'LEFT':   ('Blue',   (255, 0, 0)),
+    'RIGHT':  ('Purple', (200, 120, 138)),
 }
 
 
@@ -880,7 +880,7 @@ class CubeWorldObserver:
             data = string_at(self.stOutFrame.pBufAddr, self.stOutFrame.stFrameInfo.nFrameLen)
             bayer = np.frombuffer(data, dtype=np.uint8).reshape(nH, nW)
 
-            bgr = cv2.cvtColor(bayer, cv2.COLOR_BayerGB2BGR)
+            bgr = cv2.cvtColor(bayer, cv2.COLOR_BayerGR2BGR)
 
             gray_min = np.minimum(np.minimum(bgr[:, :, 0], bgr[:, :, 1]), bgr[:, :, 2])
 
@@ -1017,10 +1017,12 @@ class CubeWorldObserver:
                     cv2.putText(color, f"World Sampling: {n_samples}/{self._world_sample_target}",
                                (10, 50), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
                 else:
-                    cv2.putText(color, "WORLD FIXED", (10, 30),
+                    fixed_text = "WORLD FIXED (w = resample)"
+                    cv2.putText(color, fixed_text, (10, 30),
                                cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
                     if world_detected:
-                        cv2.putText(color, "(tag visible)", (180, 30),
+                        (fixed_w, _), _ = cv2.getTextSize(fixed_text, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)
+                        cv2.putText(color, "(tag visible)", (10 + fixed_w + 10, 30),
                                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (100, 255, 100), 1)
 
                 cv2.putText(color, f"Tags: {n_tags}", (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
@@ -1031,21 +1033,24 @@ class CubeWorldObserver:
                     cv2.rectangle(color, (10, 75), (40, 105), face_bgr, -1)
                     cv2.rectangle(color, (10, 75), (40, 105), (255, 255, 255), 1)
                     cv2.putText(color, f"{face_name} ({color_name})", (50, 98),
-                               cv2.FONT_HERSHEY_SIMPLEX, 0.7, face_bgr, 2)
+                               cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
 
                 if cube_quat_world is not None:
                     rpy = Rotation.from_quat(cube_quat_world).as_euler('xyz', degrees=True)
                     cv2.putText(color, f"RPY: ({rpy[0]:+.1f}, {rpy[1]:+.1f}, {rpy[2]:+.1f})", (10, 130),
                                cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
 
-                fps_color = (0, 255, 0) if self._display_fps >= 20 else (0, 165, 255)
-                fps_text = f"FPS: {self._display_fps:.1f}"
-                (tw, th), _ = cv2.getTextSize(fps_text, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)
-                cv2.putText(color, fps_text, (color.shape[1] - tw - 10, th + 10),
-                           cv2.FONT_HERSHEY_SIMPLEX, 0.8, fps_color, 2)
+                stats = (f"Observer FPS: {self._display_fps:.1f} | "
+                         f"Exposure set: {_cam_cfg['capture']['exposure_time'] / 1000.:g} ms")
+                stats_org = (10, color.shape[0] - 50)
+                cv2.putText(color, stats, stats_org, cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 0), 4)
+                stats_color = (0, 255, 0) if self._display_fps >= 50 else (0, 0, 255)
+                cv2.putText(color, stats, stats_org, cv2.FONT_HERSHEY_SIMPLEX, 0.75, stats_color, 2)
 
-                cv2.putText(color, "q:quit  r:reset  w:resample world  s:select ROI", (10, 755),
-                           cv2.FONT_HERSHEY_SIMPLEX, 0.5, (180, 180, 180), 1)
+                hint = "q:quit  r:reset  w:resample world  s:select ROI"
+                hint_org = (10, color.shape[0] - 15)
+                cv2.putText(color, hint, hint_org, cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 0, 0), 4)
+                cv2.putText(color, hint, hint_org, cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 2)
 
                 latest.append((color, bgr))
                 next_preview = time.monotonic() + 1 / 30

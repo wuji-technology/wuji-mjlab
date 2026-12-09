@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""RL configuration for the Wuji Hand Reorient task."""
+"""RL configuration for the WUJI Hand Reorient task."""
 
 import os
 
@@ -15,7 +15,7 @@ def wuji_hand_reorient_ppo_runner_cfg(
   run_name: str = "Reorient",
   max_iterations: int = 5000,
 ) -> RslRlOnPolicyRunnerCfg:
-  """Build the PPO runner cfg for the Wuji Hand 1 reorient task."""
+  """Build the PPO runner cfg for the WUJI Hand 1 reorient task."""
   return RslRlOnPolicyRunnerCfg(
     obs_groups={"actor": ("policy",), "critic": ("critic",)},
     actor=RslRlModelCfg(

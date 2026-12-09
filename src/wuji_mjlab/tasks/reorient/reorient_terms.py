@@ -9,7 +9,7 @@ import math
 from mjlab.managers.action_manager import ActionTermCfg
 from mjlab.managers.command_manager import CommandTermCfg
 from mjlab.managers.curriculum_manager import CurriculumTermCfg
-from mjlab.managers.event_manager import EventTermCfg
+from mjlab.managers.event_manager import EventMode, EventTermCfg
 from mjlab.managers.metrics_manager import MetricsTermCfg
 from mjlab.managers.observation_manager import ObservationGroupCfg, ObservationTermCfg
 from mjlab.managers.reward_manager import RewardTermCfg
@@ -44,7 +44,18 @@ HAND1_SOFT_PAD_GEOMS = (
 
 HAND1_GEOM_SIZE_DR_GEOMS = (r".*finger[1-5]_link[2-3]_col",)
 
+HAND1_FRICTION_DR_GEOMS = (".*palm_.*", ".*finger.*_col")
+
+HAND1_PALM_OBJECT_BODY_NAMES = (".*_palm_link", ".*_finger.*_link[12]")
+
 ROBOT_PITCH_RANGE = (-0.4, 0.1)
+
+# Friction scale range of the robot's contact geoms.
+HAND_FRICTION_DR_SCALE_RANGE = (0.55, 1.45)
+
+# Maximum per-axis translation in meters of the cover and pad geoms (see
+# randomize_geom_pos_uniform).
+CONTACT_SURFACE_JITTER = 0.0005
 
 
 def build_reorient_observations(
@@ -176,7 +187,7 @@ def build_reorient_observations(
     ),
     "palm_rot_6d": ObservationTermCfg(
       func=mdp.palm_rot_6d_w,
-      params={"asset_cfg": SceneEntityCfg("robot")},
+      params={"asset_cfg": SceneEntityCfg("robot", body_names=(".*_palm_link",))},
     ),
   }
 
@@ -203,6 +214,7 @@ def build_reorient_sensors(
     str, ...
   ] = HAND1_DISTAL_FINGER_OBJECT_BODY_NAMES,
   palm_subtree_body: str = "right_palm_link",
+  palm_object_body_names: tuple[str, ...] = HAND1_PALM_OBJECT_BODY_NAMES,
 ) -> tuple[SensorCfg, ...]:
   """Build the contact sensors required by the reorient task."""
   tip_object_contact = ContactSensorCfg(
@@ -225,7 +237,7 @@ def build_reorient_sensors(
     name="palm_object_found",
     primary=ContactMatch(
       mode="body",
-      pattern=(".*_palm_link", ".*_finger.*_link[12]"),
+      pattern=palm_object_body_names,
       entity="robot",
     ),
     secondary=ContactMatch(mode="body", pattern="cube", entity="object"),
@@ -310,17 +322,31 @@ def build_reorient_commands() -> dict[str, CommandTermCfg]:
   }
 
 
+def _surface_jitter_event(mode: EventMode, geoms: tuple[str, ...]) -> EventTermCfg:
+  return EventTermCfg(
+    mode=mode,
+    func=mdp.randomize_geom_pos_uniform,
+    params={
+      "asset_cfg": SceneEntityCfg("robot", geom_names=geoms),
+      "max_offset": CONTACT_SURFACE_JITTER,
+    },
+  )
+
+
 def build_reorient_events(
   finger_contact_param_geoms: tuple[str, ...] = HAND1_FINGER_CONTACT_PARAM_GEOMS,
   soft_pad_geoms: tuple[str, ...] = HAND1_SOFT_PAD_GEOMS,
   geom_size_dr_geoms: tuple[str, ...] | None = HAND1_GEOM_SIZE_DR_GEOMS,
+  friction_dr_geoms: tuple[str, ...] = HAND1_FRICTION_DR_GEOMS,
   robot_tilt_pivot_in_root: tuple[float, float, float] | None = None,
+  surface_jitter_geoms: tuple[str, ...] = (),
 ) -> dict[str, EventTermCfg]:
   """Build all event terms (resets, intervals, startup DR).
 
   Args:
     geom_size_dr_geoms: Pass ``None`` for mesh collision geoms; ``randomize_geom_size_uniform`` only supports primitives.
-    robot_tilt_pivot_in_root: Root-frame mount location for Wuji Hand 2's world-axis pitch; its palm root maps local Y to world Z."""
+    robot_tilt_pivot_in_root: Root-frame pivot for WUJI Hand 2's world-axis pitch. Its root (the vendor mount) is within 1.6e-5 rad of the palm; local Y maps to world +Z on the right hand and to world -Z on the 180°-rotated left hand.
+    surface_jitter_geoms: Cover and pad geoms translated by up to ``CONTACT_SURFACE_JITTER`` per axis at startup and on every reset; empty adds no jitter."""
   robot_pose = EventTermCfg(
     func=mdp.reset_root_state_uniform,
     mode="reset",
@@ -397,10 +423,10 @@ def build_reorient_events(
       params={
         "asset_cfg": SceneEntityCfg(
           "robot",
-          geom_names=(".*palm_.*", ".*finger.*_col"),
+          geom_names=friction_dr_geoms,
         ),
         "operation": "scale",
-        "ranges": (0.7, 1.3),
+        "ranges": HAND_FRICTION_DR_SCALE_RANGE,
       },
     ),
     "robot_geom_size": EventTermCfg(
@@ -507,6 +533,13 @@ def build_reorient_events(
       },
     ),
   }
+  if surface_jitter_geoms:
+    events["contact_surface_jitter_startup"] = _surface_jitter_event(
+      "startup", surface_jitter_geoms
+    )
+    events["contact_surface_jitter_reset"] = _surface_jitter_event(
+      "reset", surface_jitter_geoms
+    )
   if geom_size_dr_geoms is None:
     events.pop("robot_geom_size")
   return events
@@ -515,6 +548,7 @@ def build_reorient_events(
 def build_reorient_rewards(
   tip_site_names: tuple[str, ...],
   cage_up_axis: int = REORIENT_PALM_NORMAL_AXIS,
+  cage_up_sign: float = 1.0,
 ) -> dict[str, RewardTermCfg]:
   """Build the reward term group."""
   return {
@@ -561,6 +595,7 @@ def build_reorient_rewards(
         ),
         "margin": 0.01,
         "up_axis": cage_up_axis,
+        "up_sign": cage_up_sign,
       },
     ),
     "finger_collision": RewardTermCfg(
@@ -625,6 +660,7 @@ def build_reorient_curriculum() -> dict[str, CurriculumTermCfg]:
 def build_reorient_metrics(
   tip_site_names: tuple[str, ...],
   palm_normal_axis: int = REORIENT_PALM_NORMAL_AXIS,
+  palm_normal_sign: float = 1.0,
 ) -> dict[str, MetricsTermCfg]:
   """Build the metrics term group."""
   return {
@@ -655,6 +691,7 @@ def build_reorient_metrics(
       params={
         "robot_cfg": SceneEntityCfg("robot", body_names=(".*_palm_link",)),
         "palm_normal_axis": palm_normal_axis,
+        "palm_normal_sign": palm_normal_sign,
       },
     ),
     "finger_collision_frequency": MetricsTermCfg(
@@ -668,13 +705,23 @@ def build_reorient_metrics(
         "distal_sensor_cfg": SceneEntityCfg("distal_finger_object_found"),
       },
     ),
-    "cube_survival_steps": MetricsTermCfg(func=mdp.cube_survival_steps),
-    "success_interval": MetricsTermCfg(
-      func=mdp.success_interval,
+    "cube_survival_steps": MetricsTermCfg(
+      func=mdp.cube_survival_steps,
+      reduce="last",
+    ),
+    "success_interval_sum": MetricsTermCfg(
+      func=mdp.success_interval_sum,
+      reduce="last",
+      params={"command_name": "reorient_command"},
+    ),
+    "success_interval_count": MetricsTermCfg(
+      func=mdp.success_interval_count,
+      reduce="last",
       params={"command_name": "reorient_command"},
     ),
     "goal_reach_count": MetricsTermCfg(
       func=mdp.curriculum_progress,
+      reduce="last",
       params={"command_name": "reorient_command"},
     ),
   }

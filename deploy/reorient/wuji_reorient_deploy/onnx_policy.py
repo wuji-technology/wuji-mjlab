@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 import os
-import shlex
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -25,6 +25,25 @@ POLICY_IDENTITY_FIELDS = (
   "obs_term_names",
 )
 
+HAND2_GAIN_FIELDS = ("kp_nm_per_rad", "kd_nm_s_per_rad", "torque_limit_nm")
+
+
+@dataclass(frozen=True, eq=False)
+class Hand2Gains:
+  """Per-joint MIT_V2 gains and torque limits of a WUJI Hand 2 policy, in joint order."""
+
+  kp: np.ndarray  # N*m/rad
+  kd: np.ndarray  # N*m*s/rad
+  torque_limit: np.ndarray  # N*m
+
+  def summary(self) -> str:
+    """Min-max range of each quantity with its unit, for startup logs."""
+    return (
+      f"kp[{self.kp.min():.3f}-{self.kp.max():.3f}] N*m/rad, "
+      f"kd[{self.kd.min():.4f}-{self.kd.max():.4f}] N*m*s/rad, "
+      f"torque_limit[{self.torque_limit.min():.3f}-{self.torque_limit.max():.3f}] N*m"
+    )
+
 
 class ONNXPolicy:
   """Run a deployed ONNX policy with its model-specific configuration."""
@@ -39,33 +58,88 @@ class ONNXPolicy:
   ):
     """Load and validate an ONNX policy and its deployment configuration."""
     self.onnx_path = str(onnx_path)
+    self.config_path, self.config = self._load_config(config_path)
+    history_length = self.config.get("history_len", constants.history_length)
+    if type(history_length) is not int or history_length < 1:
+      raise ValueError(f"history_len must be a positive integer, got {history_length!r}")
+    constants = replace(
+      constants,
+      history_length=history_length,
+      obs_dim=history_length * sum(dim for _, dim in constants.obs_terms),
+    )
     self.constants = constants
     self.hand_side = hand_side
+    self.recurrent = self._load_recurrent()
+    session_options = ort.SessionOptions()
+    session_options.intra_op_num_threads = 2
+    session_options.inter_op_num_threads = 1
     self.session = ort.InferenceSession(
-      self.onnx_path, providers=["CPUExecutionProvider"]
+      self.onnx_path, sess_options=session_options, providers=["CPUExecutionProvider"]
     )
-    self._in = self.session.get_inputs()[0].name
-    self._out = self.session.get_outputs()[0].name
-    in_dim = self.session.get_inputs()[0].shape[-1]
-    out_dim = self.session.get_outputs()[0].shape[-1]
-    if in_dim != constants.obs_dim or out_dim != constants.action_dim:
-      raise ValueError(
-        f"ONNX IO ({in_dim}->{out_dim}) != expected "
-        f"({constants.obs_dim}->{constants.action_dim})"
-      )
+    self._hidden: np.ndarray | None = None
+    self._validate_model_io()
 
-    self.config: dict[str, Any] = self._load_config(config_path)
     self.identity = self._load_identity()
     self._validate_policy_identity(self.identity)
 
     if self.config.get("control_mode", "absolute") != "absolute":
       raise ValueError("Only control_mode='absolute' is supported")
-    if int(self.config.get("history_len", constants.history_length)) != constants.history_length:
-      raise ValueError(
-        f"history_len {self.config['history_len']} != {constants.history_length}"
-      )
 
-  def _load_config(self, config_path: str | None) -> dict[str, Any]:
+  def _load_recurrent(self) -> dict[str, Any] | None:
+    if "recurrent" not in self.config:
+      return None
+    spec = self.config["recurrent"]
+    fields = {"rnn_type", "hidden_size", "num_layers", "input_name", "output_name"}
+    if not isinstance(spec, dict) or set(spec) != fields:
+      raise ValueError(f"recurrent must be an object with exactly {sorted(fields)}")
+    if spec["rnn_type"] != "gru":
+      raise ValueError(f"Unsupported recurrent rnn_type: {spec['rnn_type']!r}; expected 'gru'")
+    for field in ("hidden_size", "num_layers"):
+      if type(spec[field]) is not int or spec[field] < 1:
+        raise ValueError(f"recurrent {field} must be a positive integer, got {spec[field]!r}")
+    if spec["input_name"] != "h_in" or spec["output_name"] != "h_out":
+      raise ValueError("recurrent input_name/output_name must be 'h_in'/'h_out'")
+    return dict(spec)
+
+  def _validate_model_io(self) -> None:
+    inputs, outputs = self.session.get_inputs(), self.session.get_outputs()
+    if self.recurrent is None:
+      if len(inputs) != 1 or len(outputs) != 1:
+        raise ValueError("ONNX without a recurrent config must have one input and one output")
+      self._in, self._out = inputs[0].name, outputs[0].name
+      in_dim, out_dim = inputs[0].shape[-1], outputs[0].shape[-1]
+      if in_dim != self.constants.obs_dim or out_dim != self.constants.action_dim:
+        raise ValueError(
+          f"ONNX IO ({in_dim}->{out_dim}) != expected "
+          f"({self.constants.obs_dim}->{self.constants.action_dim})"
+        )
+      return
+
+    hidden_shape = [self.recurrent["num_layers"], 1, self.recurrent["hidden_size"]]
+    expected_inputs = {
+      "obs": [1, self.constants.obs_dim],
+      self.recurrent["input_name"]: hidden_shape,
+    }
+    expected_outputs = {
+      "actions": [1, self.constants.action_dim],
+      self.recurrent["output_name"]: hidden_shape,
+    }
+    for label, actual, expected in (
+      ("inputs", inputs, expected_inputs), ("outputs", outputs, expected_outputs),
+    ):
+      names = [value.name for value in actual]
+      if len(names) != len(expected) or set(names) != set(expected):
+        raise ValueError(f"ONNX {label} {names} != recurrent contract {list(expected)}")
+      for value in actual:
+        if value.type != "tensor(float)" or value.shape != expected[value.name]:
+          raise ValueError(
+            f"ONNX {label} {value.name!r}: {value.type} {value.shape} != "
+            f"tensor(float) {expected[value.name]}"
+          )
+    self._in, self._out = "obs", "actions"
+    self._hidden = np.zeros(hidden_shape, dtype=np.float32)
+
+  def _load_config(self, config_path: str | None) -> tuple[str, dict[str, Any]]:
     for cand in (
       config_path,
       self.onnx_path + ".config.json",
@@ -73,7 +147,7 @@ class ONNXPolicy:
     ):
       if cand and os.path.exists(cand):
         with open(cand) as f:
-          return json.load(f)
+          return cand, json.load(f)
     raise FileNotFoundError(
       f"No config sidecar for {self.onnx_path}: expected "
       f"{self.onnx_path}.config.json or config.json beside it. "
@@ -197,34 +271,20 @@ class ONNXPolicy:
       raise ValueError(f"Invalid obs_term_names in {source}: expected named terms")
 
   def _missing_identity_error(self, detail: str) -> ValueError:
-    generation = self._constants_generation()
-    quoted_path = shlex.quote(self.onnx_path)
-    if generation is not None:
-      command = (
-        "pixi run -e reorient-deploy python "
-        "src/wuji_mjlab/tasks/reorient/scripts/stamp_policy_metadata.py "
-        f"{quoted_path} --gen {generation} --hand {self.hand_side} "
-        f"--i-verified-this-is-gen{generation}"
-      )
-    else:
-      command = (
-        "pixi run -e reorient-deploy python "
-        "src/wuji_mjlab/tasks/reorient/scripts/stamp_policy_metadata.py "
-        f"{quoted_path} --gen 1 --hand {self.hand_side} "
-        "--i-verified-this-is-gen1"
-      )
     return ValueError(
       f"{detail}. This policy is unsafe to load without a semantic identity. "
-      f"Stamp a verified historical artifact with:\n  {command}"
+      "Use a policy from this release's asset bundle, "
+      "or train and export your own with this release's code."
     )
 
   def _constants_generation(self) -> int | None:
     for generation in (1, 2):
-      candidate = load_constants(generation, self.hand_side)
+      try:
+        candidate = load_constants(generation, self.hand_side)
+      except ValueError:
+        continue
       if (
         candidate.num_joints == self.constants.num_joints
-        and candidate.history_length == self.constants.history_length
-        and candidate.obs_dim == self.constants.obs_dim
         and candidate.action_dim == self.constants.action_dim
         and list(candidate.obs_terms) == list(self.constants.obs_terms)
         and np.allclose(
@@ -255,14 +315,22 @@ class ONNXPolicy:
     if self._identity_matches(identity, self.constants):
       return
 
-    expected_generation = self._constants_generation()
-    matching_generations = [
-      generation
-      for generation in (1, 2)
-      if self._identity_matches(
-        identity, load_constants(generation, self.hand_side)
+    other_side = "left" if self.hand_side == "right" else "right"
+    if identity["joint_order"] == joint_names(other_side):
+      raise ValueError(
+        f"Policy hand-side mismatch: recorded {other_side} policy, but deployment "
+        f"uses --hand {self.hand_side}; use --hand {other_side}"
       )
-    ]
+
+    expected_generation = self._constants_generation()
+    matching_generations = []
+    for generation in (1, 2):
+      try:
+        candidate = load_constants(generation, self.hand_side)
+      except ValueError:
+        continue
+      if self._identity_matches(identity, candidate):
+        matching_generations.append(generation)
     if (
       expected_generation is not None
       and matching_generations
@@ -319,8 +387,51 @@ class ONNXPolicy:
       )
     return "; ".join(differences) or "semantic signature differs"
 
+  def hand2_gains(self) -> Hand2Gains:
+    """WUJI Hand 2 MIT_V2 gains and torque limits recorded in the policy config."""
+    missing = [key for key in HAND2_GAIN_FIELDS if key not in self.config]
+    if missing:
+      raise ValueError(
+        f"policy package lacks the kp/kd gain fields ({', '.join(HAND2_GAIN_FIELDS)}); "
+        "it predates MIT_V2 deployment. Use a policy from this release's asset bundle, "
+        "or train and export your own with this release's code "
+        f"(config: {self.config_path}; missing: {', '.join(missing)})"
+      )
+    kp, kd, torque_limit = (self._gain_vector(key) for key in HAND2_GAIN_FIELDS)
+    return Hand2Gains(kp=kp, kd=kd, torque_limit=torque_limit)
+
+  def _gain_vector(self, key: str) -> np.ndarray:
+    count = self.constants.num_joints
+    value = self.config[key]
+    where = f"{self.config_path}: {key}"
+    if not isinstance(value, list) or len(value) != count:
+      got = f"a list of {len(value)}" if isinstance(value, list) else f"a {type(value).__name__}"
+      raise ValueError(f"{where} must be a list of {count} numbers, got {got}")
+    if not all(type(item) in (int, float) for item in value):
+      raise ValueError(f"{where} must contain only numbers")
+    vector = np.array(value, dtype=np.float64)
+    bad = np.flatnonzero(~(np.isfinite(vector) & (vector > 0)))
+    if bad.size:
+      names = joint_names(self.hand_side)
+      shown = ", ".join(f"{names[i]}={value[i]!r}" for i in bad[:4])
+      more = f" (+{bad.size - 4} more)" if bad.size > 4 else ""
+      raise ValueError(f"{where} must be finite and > 0, got {shown}{more}")
+    vector.flags.writeable = False
+    return vector
+
+  def reset(self) -> None:
+    """Clear episode memory; stateless policies have nothing to reset."""
+    if self._hidden is not None:
+      self._hidden.fill(0)
+
   def __call__(self, obs: np.ndarray) -> np.ndarray:
     """Run the policy on one observation vector."""
     x = np.asarray(obs, dtype=np.float32).reshape(1, self.constants.obs_dim)
-    out = self.session.run([self._out], {self._in: x})[0]
+    if self.recurrent is None:
+      out = self.session.run([self._out], {self._in: x})[0]
+    else:
+      out, self._hidden = self.session.run(
+        [self._out, self.recurrent["output_name"]],
+        {self._in: x, self.recurrent["input_name"]: self._hidden},
+      )
     return np.asarray(out, dtype=np.float64).reshape(self.constants.action_dim)

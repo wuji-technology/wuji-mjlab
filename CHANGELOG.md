@@ -7,19 +7,65 @@ and this project uses calendar versioning (YYYY.M.D).
 
 ## [Unreleased]
 
+## [2026.12.8]
+
+### Breaking
+
+- WUJI Hand 2 deployment needs firmware 3.1.0 or later. Update the hand, then
+  use the policies in this release's asset bundle; policy packages from earlier
+  releases no longer load.
+- Deployment takes the joint gains and torque limits from the policy package,
+  so `--kp`/`--kd`, `--gains` and `check_setup.py --connect` are removed
+  ([#22](https://github.com/wuji-technology/wuji-mjlab/issues/22)).
+- `WujiHand2_Reorient` is now the 50 Hz task (formerly
+  `WujiHand2_Reorient_50Hz`); the 20 Hz task is removed.
+- WUJI Hand 2 checkpoints trained with earlier releases no longer export, and
+  earlier `WujiHand2_PenSpin` checkpoints do not match the new simulation;
+  retrain them with this release.
+- WUJI Hand 1 users fetch its model once with `git submodule update --init`.
+- The `reorient-deploy` environment no longer includes the training stack;
+  run training and export scripts in the default environment.
+
+### Added
+
+- New WUJI Hand 2 Reorient and PenSpin policies in the asset bundle, both
+  trained on the glove model.
+- `WujiHand2_Reorient` trains a GRU policy by default and logs to TensorBoard;
+  export, deployment and evaluation support it.
+- Exported WUJI Hand 2 policies carry the gains and torque limits they were
+  trained with, so the real hand runs the same servo as the simulation.
+- Deployment refuses a policy the hand cannot run safely or as trained: torque
+  limits above the firmware's, or a PenSpin reference clip recorded at a
+  different control rate.
+
+### Changed
+
+- WUJI Hand 2 models come from the PyPI package `wuji-hand2-2-description`.
+- `WujiHand2_PenSpin` trains on the glove model and, like deployment, observes
+  estimated joint velocity.
+- PenSpin deployment reads its control settings from the policy package, so
+  there is no separate policy config to keep in sync.
+- Several exported policies can share a directory: an ONNX not named
+  `policy.onnx` gets its own `<name>.onnx.config.json`.
+
 ### Removed
 
-- Reorient Hand 2 deployment now requires explicit MIT gains for
-  `WujiHand2Driver`; the previous default gains are gone. `run_policy.py` no
-  longer accepts `--kp` / `--kd`; gains come from the simulation gains scaled
-  by `pd_scale`. `check_setup.py` no longer accepts `--connect` /
-  `--allow-energize` ([#22](https://github.com/wuji-technology/wuji-mjlab/issues/22)).
+- Development scripts: `scripts/record_video.py`, `smoke_offline.py`,
+  `stamp_policy_metadata.py`, `visualize_frames_viewer.py`,
+  `gen_pen_tags_1x2.py` and `cage_bounds_check.py`.
+
+### Fixed
+
+- PenSpin training no longer goes unstable when disturbances spin the pen
+  about its shaft.
+- The cube and pen observers and `camera_calibrate.py` showed red and blue
+  swapped, and the cube observer named the wrong face color.
 
 ## [2026.10.22]
 
 ### Changed
 
-- Wuji Hand 2: replace the vendored Beta 2 model with `hand2/hand2_2`
+- WUJI Hand 2: replace the vendored Beta 2 model with `hand2/hand2_2`
   (v2026.10.12) from the `wuji-description` submodule at
   `src/wuji_mjlab/assets/robots/wuji-description`. Fingertips move about 5 mm
   in the palm frame, the thumb distal link is about 48% lighter and most link
@@ -29,33 +75,21 @@ and this project uses calendar versioning (YYYY.M.D).
   disabled in both tasks), and drops the wrist IMU sensors. Clone with
   `--recurse-submodules` or run `git submodule update --init`. PenSpin
   fingertip bump `force_scale` becomes 2.8 (thumb) / 1.6.
-- Wuji Hand 1: load `hand/body-with-soft/mjcf/right_simplified.xml` from the
+- WUJI Hand 1: load `hand/body-with-soft/mjcf/right_simplified.xml` from the
   same submodule and apply the task edits in code; the compiled model is
   unchanged.
-- PenSpin actuators: derive kp/kv/forcerange from the deploy MIT gains, the
-  motor torque constants, the identified 1.911 A per MIT unit and the 1.5 A
-  limit. Joint damping and frictionloss come from the same identification, and
-  joint armature is the vendor per-joint rotor inertia, with armature DR widened
-  to 0.5-2x (log-uniform). The pen-spin deploy gains change with them: MIT kd
-  is now 0.075 / 0.07 / 0.05 / 0.05 for joint1-4 (was 0.1 everywhere), set
-  through the new `gains.kd_joint` / `--gains kd.<joint>=` overrides. Reorient
-  actuators and deploy gains are unchanged. Existing PenSpin checkpoints were
-  trained with the old actuators.
+- PenSpin actuators: kp/kv/forcerange, joint damping and frictionloss come
+  from the hardware identification, and joint armature is the vendor
+  per-joint rotor inertia, with armature DR widened to 0.5-2x (log-uniform).
+  The pen-spin deploy gains are updated with them. Reorient actuators and
+  deploy gains are unchanged. Existing PenSpin checkpoints were trained with
+  the old actuators.
 - PenSpin setup guide: the pen tag patterns are printed in two colors from
   `pen_heads.3mf`, so no stickers are needed; the tag textures and
   `texture_faces.csv` apply only to single-color prints with stickers
   ([#19](https://github.com/wuji-technology/wuji-mjlab/issues/19)).
 - README and task guides: download links, `gh release download` commands and
   extracted paths point to the v2026.10.22 release assets.
-
-### Removed
-
-- External documentation automation: documentation is now maintained in this
-  repository. Remove docs-center preview/publish notifications, post-merge
-  documentation follow-up labels and comments, Feishu notifications,
-  `/docs-done` and `/docs-skip` comment callbacks, automatic merges into
-  `docs-prerelease` and conflict issues, and the associated scripts and
-  path-filter configuration.
 
 ### Fixed
 
@@ -112,7 +146,8 @@ and this project uses calendar versioning (YYYY.M.D).
 - Released the initial public version with the `WujiHand_Reorient` task, a
   pretrained checkpoint, and the sim-to-real deployment bridge.
 
-[Unreleased]: https://github.com/wuji-technology/wuji-mjlab/compare/v2026.10.22...HEAD
+[Unreleased]: https://github.com/wuji-technology/wuji-mjlab/compare/v2026.12.8...HEAD
+[2026.12.8]: https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.12.8
 [2026.10.22]: https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.10.22
 [2026.9.27]: https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.9.27
 [2026.5.29]: https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.5.29

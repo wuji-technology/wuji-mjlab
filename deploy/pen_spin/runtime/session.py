@@ -8,7 +8,6 @@ import signal
 from dataclasses import dataclass
 
 import numpy as np
-from lib.config_loader import get_gains, get_timing
 from lib.motion_clip import MotionClip
 
 from runtime import hand as hand_mod
@@ -37,10 +36,11 @@ class Mode:
 class Session:
     """Resources for one run. Build with ``Session.open(args)``."""
 
-    def __init__(self, *, loaded, ctrl_dt, motion, scene, hand, objpose, viewer,
-                 keys, mode, pen_host, pen_port, policy_path, motion_path):
+    def __init__(self, *, loaded, ctrl_dt, servo_hz, motion, scene, hand, objpose,
+                 viewer, keys, mode, pen_host, pen_port, policy_path, motion_path):
         self.loaded = loaded
         self.ctrl_dt = ctrl_dt
+        self.servo_hz = servo_hz
         self.motion = motion
         self.scene = scene
         self.hand = hand
@@ -71,10 +71,8 @@ class Session:
             raise ValueError("--pen-axis-offset-m must be finite")
         policy_path, motion_path = cli.resolve_sources(args)
         loaded = policy_mod.load(policy_path)
-        # The rate is a DEPLOYMENT property, not a per-checkpoint one: one rig,
-        # one control loop, one number in config/control.yaml. loaded.ctrl_dt is
-        # only what the checkpoint claims — preflight compares them.
-        ctrl_dt = float(get_timing()["ctrl_dt"])
+        ctrl_dt = loaded.ctrl_dt
+        servo_hz = cli.resolve_servo_hz(args)
 
         motion = cls._open_reference(args, ctrl_dt, motion_path)
 
@@ -89,8 +87,8 @@ class Session:
         keys = safety.Keys(keyboard)
         # The session exists before anything is acquired, so a failure part-way
         # releases what was already opened.
-        session = cls(loaded=loaded, ctrl_dt=ctrl_dt, motion=motion, scene=scene,
-                      hand=None, objpose=None, viewer=None, keys=keys,
+        session = cls(loaded=loaded, ctrl_dt=ctrl_dt, servo_hz=servo_hz, motion=motion,
+                      scene=scene, hand=None, objpose=None, viewer=None, keys=keys,
                       mode=mode, pen_host=args.pen_host, pen_port=args.pen_port,
                       policy_path=policy_path, motion_path=motion_path)
         try:
@@ -115,7 +113,7 @@ class Session:
             started = time.monotonic()
             print("[startup] connecting hand" if not args.no_hardware
                   else "[startup] opening stub hand", flush=True)
-            session.hand = cls._open_hand(args, scene, ctrl_dt)
+            session.hand = cls._open_hand(args, scene, loaded, ctrl_dt, servo_hz)
             print(f"[startup] hand ready in {time.monotonic() - started:.2f}s", flush=True)
             if args.sim:
                 from runtime import viz
@@ -134,29 +132,17 @@ class Session:
                           hold_last_frame=args.hold_last_frame)
 
     @staticmethod
-    def _open_hand(args, scene, ctrl_dt):
+    def _open_hand(args, scene, loaded, ctrl_dt, servo_hz):
         if args.no_hardware:
             seed = np.asarray(scene.home_qpos, np.float64).reshape(5, 4)
             lower, upper = hand_mod.joint_limits()
             return hand_mod.StubHand(lower, upper, seed)
-        cfg, g = get_gains(), args.gains
-        # servo_hz is a hardware streaming rate and lives under timing:, not
-        # gains:; interp_s is the ramp BETWEEN two commands and must therefore be
-        # exactly one control period. A scalar kp= / kd= / effort= on --gains
-        # replaces the config's per-joint overrides of that kind; kp.<joint>= /
-        # kd.<joint>= / effort.<joint>= add to them.
-        hand = hand_mod.connect_real(
+        # interp_s is the ramp BETWEEN two commands and must therefore be exactly
+        # one control period.
+        return hand_mod.connect_real(
             serial_number=args.hand_sn,
-            kp=g.get("kp", cfg["kp"]), kd=g.get("kd", cfg["kd"]),
-            servo_hz=g.get("servo", get_timing()["servo_hz"]), interp_s=ctrl_dt,
-            kp_overrides={**({} if "kp" in g else cfg["kp_joint"]),
-                          **g.get("kp_joint", {})},
-            kd_overrides={**({} if "kd" in g else cfg["kd_joint"]),
-                          **g.get("kd_joint", {})},
-            effort_overrides={**({} if "effort" in g else cfg["effort_joint"]),
-                              **g.get("effort_joint", {})})
-        hand.write_joint_effort_limit(g.get("effort", cfg["effort"]))
-        return hand
+            kp=loaded.kp, kd=loaded.kd, torque_limit=loaded.torque_limit,
+            servo_hz=servo_hz, interp_s=ctrl_dt)
 
     # ----- what the run needs to know about itself --------------------------
 
@@ -169,10 +155,6 @@ class Session:
         return self.motion.reference_qpos[0]
 
     def describe(self) -> list[str]:
-        # The timing line prints what control.yaml's periods and seconds actually
-        # came to for THIS checkpoint. Both numbers move with ctrl_dt, so seeing
-        # them resolved is the only way to notice a checkpoint whose rate is not
-        # the one the deployment was set up for.
         dt = self.ctrl_dt
         pen = (f"camera zmq {self.pen_host}:{self.pen_port}" if self.objpose is not None
                else "from ref clip (no camera)")
@@ -187,7 +169,7 @@ class Session:
             f"policy {self.loaded.describe()}",
             "actuate fixed wrist; 20 finger joints",
             f"timing {1.0 / dt:.0f}Hz ctrl_dt={dt * 1000:.0f}ms interp={dt * 1000:.0f}ms "
-            f"servo={get_timing()['servo_hz']:.0f}Hz; "
+            f"servo={self.servo_hz:.0f}Hz; "
             "camera samples are consumed at their latest available age",
         ]
 

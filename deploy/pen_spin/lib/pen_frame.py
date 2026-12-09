@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Source pen (+Z shaft) versus legacy tracking pen (+X shaft) body frames.
+"""Source pen (+Z shaft) versus tracking pen (+X shaft) body frames.
 
-Same basis change as the new training setup's get_tracking_pen_spec: rotate
-source geometry Ry(+90), and right-multiply measured poses by Ry(-90).
+The tracking pen loaded by get_tracking_pen_spec is the source geometry rotated by
+Ry(+90), so measured poses are right-multiplied by Ry(-90).
 This changes orientation coordinates, never the pen center or wrist frame.
 """
 import numpy as np

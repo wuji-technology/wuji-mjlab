@@ -6,32 +6,36 @@ Run all commands from the **repository root**. Hardware and printable resources 
 
 **Startup order: start camera observations, confirm a valid pen pose, then start the policy. `pen-policy` opens the live mirror by default.** See [Start the camera and policy](#start-the-camera-and-policy) for commands.
 
-## Policy models
+## Policy
 
-| Group | Motion |
-| --- | --- |
-| `01_single_axis` | Single-axis rotation |
-| `02_continuous_single_axis` | Continuous single-axis rotation |
-| `03_continuous_multi_axis` | Continuous multi-axis rotation |
-| `04_stable_grasp_rotation` | Stable grasp rotation |
-| `05_multi_axis_two_rotations` | Multi-axis two rotations |
-
-The [v2026.10.22 asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) contains PenSpin hardware, motion data and five matched checkpoint sets under `pen_spin/checkpoints/<group>/`. Copy the bundle's `pen_spin/checkpoints/` into `src/wuji_mjlab/tasks/pen_spin/data/checkpoints/`, preserving group directories and all companion files as shown below. Dataset downloads and training steps are in [Train](train.md).
+Copy `pen_spin/checkpoints/` from the [v2026.12.8 asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) into `src/wuji_mjlab/tasks/pen_spin/data/checkpoints/`, preserving the directory and all companion files as shown below.
 
 ```text
-src/wuji_mjlab/tasks/pen_spin/data/checkpoints/<group>/
+src/wuji_mjlab/tasks/pen_spin/data/checkpoints/03_continuous_multi_axis/
 ├── model.pt
 ├── policy.onnx
-└── config.json
+├── config.json
+└── params/
+    ├── actuator_gains.yaml
+    ├── agent.yaml
+    └── env.yaml
 ```
 
-The release includes `model.pt`, `policy.onnx` and `config.json` for each group. Keep these files together and deploy `policy.onnx` with a reference trajectory from the same group. For your own training runs, retain the original `params/` directory separately to reproduce the training configuration.
+Keep these files together and deploy `policy.onnx` with a reference trajectory from `src/wuji_mjlab/tasks/pen_spin/data/rawdata/clips/03_continuous_multi_axis/`, copied from the bundle as described in [Train · Dataset](train.md#dataset). For your own training runs, retain the original `params/` directory separately to reproduce the training configuration.
 
-Deployment uses the supplied [`pen_spin_policy.json`](../../../../../deploy/pen_spin/config/pen_spin_policy.json) at 50 Hz. Keep the exported `config.json` with the model; the runtime does not load it automatically.
+The runtime loads the control settings and the actuator gains and torque limits from the `config.json` beside the ONNX (`<policy>.onnx.config.json`, or a plain `config.json` in the same directory), so keep it with the model. The control settings are `ctrl_dt` in seconds (0.02, i.e. 50 Hz, for the policy in the bundle), `action_scale`, `action_residual_clip` (a `[low, high]` pair) and `action_ema_alpha`. The gains need `joint_order` and three lists of 20 numbers in that order:
+
+| Key | Unit |
+|---|---|
+| `kp_nm_per_rad` | N·m/rad |
+| `kd_nm_s_per_rad` | N·m·s/rad |
+| `torque_limit_nm` | N·m |
+
+A policy without these fields is rejected at load, with a message to use a policy from this release's asset bundle or to train and export your own with this release's code.
 
 ## Hardware and environment
 
-Prepare Wuji Hand 2, a 250 mm tagged pen, a wrist AprilTag, a Hikrobot camera and the vendor MVS SDK. The pen has a 178 mm exposed shaft and a 14.9 mm shaft diameter. Install the separate deployment environment:
+Prepare WUJI Hand 2, a 250 mm tagged pen, a wrist AprilTag, a Hikrobot camera and the vendor MVS SDK. The pen has a 178 mm exposed shaft and a 14.9 mm shaft diameter. The hand must run firmware 3.1.0 or later on the main controller and the joints; see the [upgrade guide](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade). After connecting, `pen-policy` checks the firmware version and stops with an upgrade hint if it is older. It then switches the hand to MIT_V2, writes the gains and torque limits from the policy's `config.json`, reads them back and powers the hand only when every value matches. The deployment environment pins `wuji_sdk` 2026.11.23. Install the separate deployment environment:
 
 ```bash
 pixi install -e pen-spin-deploy
@@ -41,7 +45,7 @@ Check [camera calibration](../../../../../deploy/pen_spin/config/camera.yaml), [
 
 ## Camera placement and observation quality
 
-**Pen spinning depends heavily on camera observations.** Establish a camera position that provides stable, continuous pen poses with minimal occlusion and motion blur before running the policy. See the assembly photo and camera preview in the [PenSpin hardware guide](setup.md#5-camera-placement-and-lighting).
+Establish a camera position that provides stable, continuous pen poses with minimal occlusion and motion blur before running the policy. See the assembly photo and camera preview in the [PenSpin hardware guide](setup.md#5-camera-placement-and-lighting).
 
 1. Keep both tagged pen ends, the full motion envelope and the wrist reference tag in view. Avoid sustained finger/mount occlusion; adjust focus, exposure and lighting to keep moving tags sharp.
 2. Prefer an oblique view showing multiple tag faces. A `1 faces / COPLANAR` label indicates single-face coplanar observations; adjusting the viewpoint can improve pose stability.
@@ -50,7 +54,7 @@ Check [camera calibration](../../../../../deploy/pen_spin/config/camera.yaml), [
 
 ## Start the camera and policy
 
-The default deployment uses **two terminals**, both at the repository root. `pen-policy` starts **real-hand control and the live MuJoCo mirror together**, showing measured joints, the camera-observed pen and the reference motion. The mirror visualizes the physical run; enabling it does not make deployment simulation-only.
+The default deployment uses **two terminals**, both at the repository root. `pen-policy` starts **real-hand control and the live MuJoCo mirror together**, showing measured joints, the camera-observed pen and the reference motion. The mirror renders the WUJI Hand 2 glove model and visualizes the physical run; enabling it does not make deployment simulation-only.
 
 ### 1. Start camera observations first and keep them running
 
@@ -63,7 +67,7 @@ Wait for wrist-tag sampling to finish and the world frame to become fixed. Confi
 
 ### 2. Start policy control with its live mirror
 
-Prepare an ONNX and NPZ from the same group. This example uses Group 3; both paths must point to existing files.
+Prepare the ONNX and an NPZ reference trajectory; both paths must point to existing files.
 
 ```bash
 # Terminal 2: real-hand control + live mirror; the window opens by default
@@ -72,11 +76,11 @@ pixi run -e pen-spin-deploy pen-policy \
   --motion src/wuji_mjlab/tasks/pen_spin/data/rawdata/clips/03_continuous_multi_axis/clip_001.npz
 ```
 
-**Do not start a separate `pen-sim` for the default workflow or switch to `python -m runtime --sim`.** `pen-policy` already enables the mirror. If the observer is running, proceed directly to step 2. Run only one policy process per hand; stop the previous policy before switching groups. The camera observer can remain running.
+Run only one policy process per hand; stop the previous policy before starting another. The camera observer can remain running.
 
-For another group, change both ONNX and NPZ paths. `--motion` selects one supplied `.npz` trajectory. Use `--hand-sn "<serial>"` to select a device when multiple hands are connected.
+`--motion` selects one supplied `.npz` trajectory. Use `--hand-sn "<serial>"` to select a device when multiple hands are connected.
 
-`pen-sim` is an optional standalone read-only observer for checking observations before policy startup, not a required third process.
+`pen-sim` is an optional standalone read-only observer for checking observations before policy startup.
 
 **The control process drives the physical hand: clear its motion area before startup.** It moves slowly toward the initial hand pose, then enters `FROZEN`:
 
@@ -84,14 +88,14 @@ For another group, change both ONNX and NPZ paths. `--motion` selects one suppli
 |---|---|
 | First Enter | Check pen placement, enter `HOLD` and hold the first frame |
 | Second Enter | Enter `POLICY` and advance along the reference trajectory |
-| `r` | Reset and open the hand |
+| `r` | Open the hand and exit |
 | Ctrl+C | Exit the process; not a replacement for a hardware emergency stop |
 
 Use `--hold-last-frame` to hold the final reference after the motion. Additional runtime options are described below.
 
 ## Policy contract and runtime options
 
-Use the ready-to-use `.npz` reference trajectories from the release and the policy for the same motion group. Runtime observation and action settings are defined in [`pen_spin_policy.json`](../../../../../deploy/pen_spin/config/pen_spin_policy.json).
+Use a ready-to-use `.npz` reference trajectory from the release with the PenSpin policy. Runtime control and action settings are read from the policy's `config.json` (see [Policy](#policy)).
 
 The first Enter is refused if the pen was not seen, the sample is too old, its
 position differs by over 50 mm, its shaft differs by over 60 degrees, or the
@@ -101,6 +105,8 @@ pen is end-for-end.
 velocity, until `r` or Ctrl+C. `--open-loop` feeds joint state from the clip
 for policy inference. `--pen-axis-offset-m d`
 shifts the live pen observation by `d` along the pen axis toward A_top.
+
+`--servo-hz` sets the servo rate; it defaults to `timing.servo_hz` in [`control.yaml`](../../../../../deploy/pen_spin/config/control.yaml).
 
 ## Pen tag layouts
 

@@ -4,8 +4,7 @@
 
 The default 1x2 pen uses all 18 source patterns in a dedicated codebook. IDs
 are local source-patch indices, not predefined ArUco IDs. Their 3D corners come
-from ``config/pen_tags.json``, measured from the delivered MuJoCo model by
-``tools/gen_pen_tags_1x2.py``.
+from ``config/pen_tags.json``, measured from the delivered MuJoCo model.
 
 Source artwork has a black outer ring, white inner border and 4x4 data. The
 codebook stores black data as logical 1, so detectInvertedMarker must be set.
@@ -14,8 +13,10 @@ Consistent tags constrain one rigid-body PnP solve; unrelated background tags
 are excluded by whole-marker consensus if the all-tag fit fails. A single small pattern
 does not provide a reliable out-of-plane rotation on its own.
 
-Frame: the pen body frame of ``pen_tracking.xml`` — origin at the shaft
-midpoint, +Z toward A_top. The delivered asset is 250 mm long.
+Frame: the source pen frame of ``config/pen_tags.json`` — origin at the shaft
+midpoint, shaft along +Z toward A_top. ``pen_tracking.xml`` puts the shaft along
++X instead, and ``lib/pen_frame.py`` converts between the two. The delivered
+asset is 250 mm long.
 """
 from __future__ import annotations
 

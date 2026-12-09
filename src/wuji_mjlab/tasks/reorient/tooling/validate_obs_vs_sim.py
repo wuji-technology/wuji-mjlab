@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import importlib
 import sys
 
@@ -17,6 +18,9 @@ from wuji_reorient_deploy.constants import load_constants
 from wuji_reorient_deploy.obs_builder import ActionPostprocessor, ObsAssembler
 
 from wuji_mjlab.assets.robots.wuji_hand.wuji_hand_cfg import wuji_hand_xml_path
+from wuji_mjlab.tasks.reorient.tooling.onnx_export_core import (
+  _get_policy_history_length,
+)
 
 _GEN1_ASSET_XML = wuji_hand_xml_path("right")
 
@@ -62,7 +66,7 @@ def main() -> None:
   ap.add_argument(
     "--gen", type=int, choices=(1, 2), default=2, help="hand generation (default: 2)"
   )
-  ap.add_argument("--hand", choices=["right"], default="right")
+  ap.add_argument("--hand", choices=["right", "left"], default="right")
   ap.add_argument("--steps", type=int, default=60)
   ap.add_argument("--task", help="registered task ID to validate in play mode")
   ap.add_argument("--seed", type=int, default=0)
@@ -71,16 +75,24 @@ def main() -> None:
   torch.manual_seed(args.seed)
   np.random.seed(args.seed)
 
+  if args.gen == 1 and args.hand == "left":
+    raise ValueError("WUJI Hand 1 supports only --hand right.")
+
   _skip_if_gen1_asset_missing(args.gen)
   try:
     if args.task:
       registered_generations = {
-        "WujiHand_Reorient": 1,
-        "WujiHand2_Reorient": 2,
-        "WujiHand2_Reorient_50Hz": 2,
+        "WujiHand_Reorient": (1, "right"),
+        "WujiHand2_Reorient": (2, "right"),
       }
-      if registered_generations.get(args.task) != args.gen:
+      try:
+        task_gen, task_side = registered_generations[args.task]
+      except KeyError as exc:
+        raise ValueError(f"Unknown registered task {args.task!r}") from exc
+      if task_gen != args.gen:
         raise ValueError(f"Task {args.task!r} does not match --gen {args.gen}")
+      if task_side != args.hand:
+        raise ValueError(f"Task {args.task!r} does not match --hand {args.hand}")
       package = "wuji_hand2" if args.gen == 2 else "wuji_hand"
       importlib.import_module(f"wuji_mjlab.tasks.reorient.config.{package}")
       cfg = load_env_cfg(args.task, play=True)
@@ -101,15 +113,31 @@ def main() -> None:
   for _term in cfg.observations["policy"].terms.values():
     if _term.params and "injection_prob" in _term.params:
       _term.params["injection_prob"] = 0.0
-  const = load_constants(args.gen, args.hand)
-  history_lengths = {
+  group_history = cfg.observations["policy"].history_length
+  term_histories = {
     name: term.history_length for name, term in cfg.observations["policy"].terms.items()
   }
-  if any(length != const.history_length for length in history_lengths.values()):
+  base_const = load_constants(args.gen, args.hand)
+  # Same chain as deployment: the exporter's history_len rule, then ONNXPolicy's
+  # fallback to the deploy default when the exporter writes no history_len.
+  history = _get_policy_history_length(
+    {
+      "history_length": group_history,
+      "terms": {name: {"history_length": h} for name, h in term_histories.items()},
+    }
+  )
+  if history is None:
+    history = base_const.history_length
+  if history < 1:
     raise ValueError(
-      f"Task {args.task!r} observation histories {history_lengths} do not match "
-      f"deploy history_length={const.history_length}"
+      f"history_len must be a positive integer, got {history}; group "
+      f"history_length={group_history}, term history_lengths={term_histories}"
     )
+  const = dataclasses.replace(
+    base_const,
+    history_length=history,
+    obs_dim=history * sum(dim for _, dim in base_const.obs_terms),
+  )
 
   try:
     env = ManagerBasedRlEnv(cfg=cfg, device="cpu", render_mode=None)
@@ -124,8 +152,9 @@ def main() -> None:
   action_term = env.action_manager.get_term("joint_pos")
   target_ids = action_term._target_ids
   cmd = env.command_manager.get_term("reorient_command")
+  default_task = "WujiHand2_Reorient" if args.gen == 2 else "WujiHand_Reorient"
   print(
-    f"Task: {args.task or ('WujiHand2_Reorient' if args.gen == 2 else 'WujiHand_Reorient')} "
+    f"Task: {args.task or default_task} hand={args.hand} "
     f"(play=True), ctrl_dt={env.step_dt:.2f}, ema_alpha={action_term._ema_alpha}",
     flush=True,
   )
@@ -155,6 +184,19 @@ def main() -> None:
     return jp, tgt, cube_pos_tag, cube_quat_tag, goal_quat_tag, prev_raw
 
   obs_dict, _ = env.reset()
+  sim_width = obs_dict["policy"].shape[-1]
+  if sim_width != const.obs_dim:
+    env.close()
+    raise ValueError(
+      f"Sim policy obs width {sim_width} != history {history} x per-frame "
+      f"{const.obs_dim // history} = {const.obs_dim}; group history_length="
+      f"{group_history}, term history_lengths={term_histories}"
+    )
+  print(
+    f"  policy obs: history={history}, width={sim_width} "
+    f"(= {history} x {const.obs_dim // history})",
+    flush=True,
+  )
   max_obs_err = 0.0
   max_act_err = 0.0
 

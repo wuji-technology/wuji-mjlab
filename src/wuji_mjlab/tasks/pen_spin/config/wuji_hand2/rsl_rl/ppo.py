@@ -9,7 +9,7 @@ from mjlab.rl import RslRlModelCfg, RslRlOnPolicyRunnerCfg, RslRlPpoAlgorithmCfg
 
 def wuji_hand2_pen_spin_ppo_runner_cfg(
   run_name: str = "PenSpin_Hand2",
-  max_iterations: int = 10000,
+  max_iterations: int = 4000,
 ) -> RslRlOnPolicyRunnerCfg:
   """Build the pen-spin PPO runner config."""
   return RslRlOnPolicyRunnerCfg(

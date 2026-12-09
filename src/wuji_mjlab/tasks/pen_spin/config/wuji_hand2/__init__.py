@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Wuji Hand 2 pen-spin task registration."""
+"""WUJI Hand 2 pen-spin task registration."""
 
 from dataclasses import replace
 

@@ -225,8 +225,8 @@ def main():
         nW = stOutFrame.stFrameInfo.nWidth
         data = string_at(stOutFrame.pBufAddr, stOutFrame.stFrameInfo.nFrameLen)
         bayer = np.frombuffer(data, dtype=np.uint8).reshape(nH, nW)
-        gray = cv2.cvtColor(bayer, cv2.COLOR_BayerGB2GRAY)
-        color = cv2.cvtColor(bayer, cv2.COLOR_BayerGB2BGR)
+        gray = cv2.cvtColor(bayer, cv2.COLOR_BayerGR2GRAY)
+        color = cv2.cvtColor(bayer, cv2.COLOR_BayerGR2BGR)
 
         # findChessboardCornersSB can return found=True on a partial board; solvePnP then asserts.
         n_expected = CHESSBOARD_SIZE[0] * CHESSBOARD_SIZE[1]

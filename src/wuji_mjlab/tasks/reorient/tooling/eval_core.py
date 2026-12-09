@@ -19,6 +19,7 @@ import numpy as np
 import onnxruntime as ort
 
 from wuji_mjlab.tasks.reorient.tooling.eval_display import EvalDisplay
+from wuji_mjlab.tasks.reorient.tooling.onnx_export_core import infer_hand_side
 from wuji_mjlab.tasks.reorient.tooling.scene_builder import (
   HoldState,
   SceneMetadata,
@@ -249,7 +250,14 @@ def _output_dir(config: EvalConfig, onnx_path: Path) -> Path:
 def run_eval(config: EvalConfig) -> EvalResult:
   """Pure programmatic eval entry."""
   onnx_path = resolve_onnx_path(str(config.onnx_path))
-  train_config = load_config(onnx_path.parent)
+  train_config = load_config(onnx_path)
+
+  policy_side = infer_hand_side(train_config)
+  if policy_side is not None and policy_side != config.hand_side:
+    raise ValueError(
+      "Policy hand-side mismatch: "
+      f"sidecar records {policy_side!r}, but eval requested {config.hand_side!r}"
+    )
 
   cube_edge_m = (
     config.cube_edge_m
@@ -268,10 +276,68 @@ def run_eval(config: EvalConfig) -> EvalResult:
   )
 
   print(f"Loading ONNX model: {onnx_path}")
-  session = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
-  input_name = session.get_inputs()[0].name
-  output_names = [o.name for o in session.get_outputs()]
-  onnx_obs_size = session.get_inputs()[0].shape[1]
+  session_options = ort.SessionOptions()
+  session_options.intra_op_num_threads = 2
+  session_options.inter_op_num_threads = 1
+  session = ort.InferenceSession(
+    str(onnx_path), sess_options=session_options, providers=["CPUExecutionProvider"]
+  )
+  inputs = session.get_inputs()
+  outputs = session.get_outputs()
+  input_name = inputs[0].name
+  output_names = [o.name for o in outputs]
+  onnx_obs_size = inputs[0].shape[1]
+  hidden_state = None
+  hidden_input_name = None
+  recurrent = train_config.get("recurrent")
+  if recurrent is None:
+    if len(inputs) != 1:
+      raise ValueError("Multiple ONNX inputs require a recurrent policy specification")
+  else:
+    if not isinstance(recurrent, dict) or recurrent.get("rnn_type") != "gru":
+      raise ValueError("Only recurrent rnn_type='gru' is supported")
+    hidden_size = recurrent.get("hidden_size")
+    num_layers = recurrent.get("num_layers")
+    if any(type(value) is not int or value < 1 for value in (hidden_size, num_layers)):
+      raise ValueError("recurrent hidden_size and num_layers must be positive integers")
+    hidden_input_name = recurrent.get("input_name")
+    hidden_output_name = recurrent.get("output_name")
+    if (
+      not isinstance(hidden_input_name, str)
+      or not isinstance(hidden_output_name, str)
+      or hidden_input_name == "obs"
+      or hidden_output_name == "actions"
+    ):
+      raise ValueError("Invalid recurrent hidden input/output names")
+    input_nodes = {node.name: node for node in inputs}
+    output_nodes = {node.name: node for node in outputs}
+    if set(input_nodes) != {"obs", hidden_input_name} or set(output_nodes) != {
+      "actions",
+      hidden_output_name,
+    }:
+      raise ValueError("ONNX IO names do not match the recurrent specification")
+    hidden_shape = [num_layers, 1, hidden_size]
+    for node in (input_nodes[hidden_input_name], output_nodes[hidden_output_name]):
+      if node.type != "tensor(float)" or node.shape != hidden_shape:
+        raise ValueError(
+          f"Invalid recurrent state IO: {node.name} {node.type} {node.shape}"
+        )
+    if input_nodes["obs"].shape != [1, onnx_obs_size]:
+      raise ValueError("Recurrent ONNX observations must have batch size 1")
+    input_name = "obs"
+    output_names = ["actions", hidden_output_name]
+    hidden_state = np.zeros(hidden_shape, dtype=np.float32)
+
+  hidden_timeout_steps = None
+  if hidden_state is not None:
+    episode_length = train_config.get("episode_length_s")
+    if (
+      type(episode_length) not in (int, float)
+      or not np.isfinite(episode_length)
+      or episode_length <= 0
+    ):
+      raise ValueError("Recurrent policies require positive finite episode_length_s")
+    hidden_timeout_steps = int(np.ceil(episode_length / ctrl_dt))
 
   action_scale = config.action_scale or train_config.get("action_scale", 0.5)
   ema_alpha = config.ema_alpha or train_config.get("ema_alpha", 0.5)
@@ -320,6 +386,8 @@ def run_eval(config: EvalConfig) -> EvalResult:
     f"Hold:      {success_hold_steps} control steps ({success_hold_steps * ctrl_dt:.1f}s), switch delay={goal_switch_delay}"
   )
   print(f"Obs size:  {obs_builder.obs_size}")
+  if recurrent is not None:
+    print(f"Recurrent: {json.dumps(recurrent, sort_keys=True)}")
   print(f"Scene:     nq={scene.model.nq}, nu={scene.model.nu}")
   print(f"Viewer:    {'disabled' if config.no_viewer else 'enabled'}")
   print(f"{'=' * 60}\n")
@@ -351,7 +419,12 @@ def run_eval(config: EvalConfig) -> EvalResult:
     """One control step: build obs → infer → apply action."""
     obs = obs_builder.build(scene, prev_target, goal_quat, last_action)
     onnx_input = {input_name: obs.reshape(1, -1)}
-    action = session.run(output_names, onnx_input)[0][0]
+    if hidden_state is not None:
+      onnx_input[hidden_input_name] = hidden_state
+    result = session.run(output_names, onnx_input)
+    action = result[0][0]
+    if hidden_state is not None:
+      hidden_state[:] = result[1]
     new_target = apply_action(
       scene,
       action,
@@ -370,6 +443,7 @@ def run_eval(config: EvalConfig) -> EvalResult:
     prev_target = scene.default_joint_pos.copy()
     last_action = np.zeros(20, dtype=np.float32)
     episode_step = 0
+    hidden_steps = 0
 
     for trial in range(num_trials):
       if viewer is not None and not viewer.is_running():
@@ -379,6 +453,9 @@ def run_eval(config: EvalConfig) -> EvalResult:
       if need_reset:
         reset_scene(scene)
         obs_builder.reset()
+        if hidden_state is not None:
+          hidden_state.fill(0)
+          hidden_steps = 0
         prev_target = scene.default_joint_pos.copy()
         last_action = np.zeros(20, dtype=np.float32)
         episode_step = 0
@@ -412,6 +489,10 @@ def run_eval(config: EvalConfig) -> EvalResult:
           result = "timeout"
           break
 
+        if hidden_timeout_steps is not None and hidden_steps >= hidden_timeout_steps:
+          hidden_state.fill(0)
+          hidden_steps = 0
+
         action, prev_target, obs = run_policy_step(
           goal_q,
           prev_target,
@@ -420,6 +501,7 @@ def run_eval(config: EvalConfig) -> EvalResult:
         )
         last_action = action.copy()
         episode_step += 1
+        hidden_steps += 1
 
         for _ in range(scene.n_substeps):
           mujoco.mj_step(scene.model, scene.data)
@@ -684,16 +766,17 @@ def _parse_cli_args(argv: list[str] | None = None) -> argparse.Namespace:
   )
   parser.add_argument(
     "--hand-side",
-    choices=["right"],
+    choices=["right", "left"],
     default="right",
-    help="Which side of the hand (right only).",
+    help="Which side of the hand; left requires --hand hand2.",
   )
   parser.add_argument(
     "--history-len",
     type=int,
     default=None,
     help=(
-      "Obs history length. Must match the trained policy (hand2 = 3 → obs 207). "
+      "Obs history length. Must match the trained policy (hand1 = 3 → obs 207, "
+      "hand2 = 1 → obs 69). "
       "When unset, falls back to train_config['history_len'] then 1. A wrong "
       "value fails loudly at the ONNX obs-size check."
     ),

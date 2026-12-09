@@ -12,9 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import onnx
-import onnxruntime as ort
 import torch
 import torch.nn as nn
 import yaml
@@ -25,6 +23,8 @@ from rsl_rl.modules import (
 )
 
 import wuji_mjlab
+from wuji_mjlab.rl import onnx_export as actor_export
+from wuji_mjlab.rl.actuator_gains import recorded_gain_config
 
 _ONNX_OPSET_VERSION = 13
 
@@ -39,6 +39,73 @@ _POLICY_IDENTITY_FIELDS = (
   "default_joint_pos_source",
   "obs_term_names",
 )
+
+_SITE_PACKAGES_DIRS = ("site-packages", "dist-packages")
+_REPO_ANCHOR = ("src", "wuji_mjlab")
+
+
+def infer_hand_side(config: dict[str, Any], *, require: bool = False) -> str | None:
+  joint_order = config.get("joint_order")
+  if joint_order is not None:
+    if not isinstance(joint_order, (list, tuple)) or not joint_order:
+      raise ValueError(
+        f"Cannot determine policy hand side from joint_order {joint_order!r}"
+      )
+    sides = {
+      name.partition("_")[0]
+      for name in joint_order
+      if isinstance(name, str) and "_" in name
+    }
+    if len(sides) == 1 and sides <= {"right", "left"}:
+      return next(iter(sides))
+    raise ValueError(
+      f"Cannot determine policy hand side from joint_order {joint_order!r}"
+    )
+
+  robot_mjcf = config.get("robot_mjcf")
+  if robot_mjcf is not None:
+    match = re.fullmatch(
+      r"(right|left)_with_(?:cover|glove)\.xml", Path(str(robot_mjcf)).name
+    )
+    if match:
+      return match.group(1)
+    if require:
+      raise ValueError(
+        f"Cannot determine policy hand side from robot MJCF path {robot_mjcf!r}"
+      )
+  if require:
+    raise ValueError("Cannot determine policy hand side from policy config")
+  return None
+
+
+def portable_robot_mjcf(path: str | Path) -> str:
+  """Name a robot MJCF without the machine it was trained or exported on.
+
+  A file inside an installed package becomes ``<package>/<path in package>``;
+  a file inside this repository becomes its path from ``src/``. Any other
+  location raises instead of falling back to the absolute path.
+  """
+  parts = Path(path).parts
+  site_index = next(
+    (index for index, part in enumerate(parts) if part in _SITE_PACKAGES_DIRS), None
+  )
+  if site_index is not None and len(parts) - site_index > 2:
+    return "/".join(parts[site_index + 1 :])
+  anchor_index = next(
+    (
+      index
+      for index in reversed(range(len(parts) - 1))
+      if parts[index : index + 2] == _REPO_ANCHOR
+    ),
+    None,
+  )
+  if anchor_index is not None:
+    return "/".join(parts[anchor_index:])
+  raise ValueError(
+    f"Cannot record robot MJCF {str(path)!r} portably: it is neither inside an "
+    "installed package (site-packages/<package>/...) nor inside the repository "
+    "(src/wuji_mjlab/...)"
+  )
 
 
 class _StandaloneExporter(nn.Module):
@@ -169,8 +236,8 @@ def _check_unsupported(
   rnn_keys = [k for k in state_dict if "memory_a.rnn" in k or "memory_s.rnn" in k]
   if rnn_keys:
     raise ValueError(
-      "Recurrent policies (LSTM/GRU) are not supported by this script. "
-      "Use the training pipeline's built-in ONNX export instead."
+      "Unsupported legacy recurrent checkpoint (memory_a/memory_s). "
+      "Use a modern RNNModel actor_state_dict for standalone GRU export."
     )
 
   policy_cfg = agent_cfg.get("policy", {}) if isinstance(agent_cfg, dict) else {}
@@ -186,7 +253,10 @@ def _resolve_export_state_dict(checkpoint: dict[str, Any]) -> dict[str, Any]:
     return checkpoint["model_state_dict"]
   if isinstance(checkpoint.get("actor_state_dict"), dict):
     return checkpoint["actor_state_dict"]
-  if any(k.startswith("actor.") or k.startswith("mlp.") for k in checkpoint):
+  if any(
+    k.startswith(("actor.", "mlp.", "rnn.", "memory_a.", "memory_s."))
+    for k in checkpoint
+  ):
     return checkpoint
   raise KeyError(
     "Could not resolve actor state_dict from checkpoint. "
@@ -311,52 +381,76 @@ def _build_policy_identity(env_cfg: dict[str, Any]) -> dict[str, Any]:
     )
 
   from wuji_mjlab.assets.robots.wuji_hand.wuji_hand_cfg import wuji_hand_xml_path
-  from wuji_mjlab.assets.robots.wuji_hand2.wuji_hand2_cfg import wuji_hand2_xml_path
 
   mjcf_parts = Path(robot_mjcf).parts
-  anchor_index = next(
-    (
-      index
-      for index in range(len(mjcf_parts) - 1)
-      if mjcf_parts[index : index + 2] == ("src", "wuji_mjlab")
-    ),
-    None,
+  published_hand2 = "wuji_hand2_2_description" in mjcf_parts or (
+    "wuji-description" in mjcf_parts
+    and mjcf_parts[mjcf_parts.index("wuji-description") + 1 :][:1] == ("hand2",)
   )
-  if anchor_index is None:
-    raise FileNotFoundError(
-      f"Cannot remap robot MJCF {robot_mjcf!r}: "
-      "the recorded path has no src/wuji_mjlab/ anchor"
+  if published_hand2 and mjcf_parts[-1].endswith(
+    ("_with_cover.xml", "_with_glove.xml")
+  ):
+    hand_gen = 2
+  elif "wuji_hand2" in mjcf_parts or published_hand2:
+    raise ValueError(
+      f"Robot MJCF {robot_mjcf!r} is the bare-skeleton WUJI Hand 2 asset; "
+      "Hand 2 checkpoints trained without the cover or glove are no longer supported "
+      "for export. Retrain with WujiHand2_Reorient using the published glove model."
     )
-  local_mjcf = (
-    Path(wuji_mjlab.__file__).resolve().parent.joinpath(*mjcf_parts[anchor_index + 2 :])
-  )
-
-  if "wuji-description" in mjcf_parts:
-    family = mjcf_parts[mjcf_parts.index("wuji-description") + 1 :][:1]
-    hand_gen = {("hand2",): 2, ("hand",): 1}.get(family, 0)
+  elif "wuji_hand" in mjcf_parts or (
+    "wuji-description" in mjcf_parts
+    and mjcf_parts[mjcf_parts.index("wuji-description") + 1 :][:1] == ("hand",)
+  ):
+    hand_gen = 1
   else:
-    hand_gen = (
-      2 if "wuji_hand2" in mjcf_parts else 1 if "wuji_hand" in mjcf_parts else 0
-    )
-    if hand_gen and not local_mjcf.is_file():
-      # MJCF paths recorded before the wuji-description submodule.
-      local_mjcf = wuji_hand2_xml_path() if hand_gen == 2 else wuji_hand_xml_path()
-  if not local_mjcf.is_file():
-    raise FileNotFoundError(
-      f"Robot MJCF {robot_mjcf!r} remaps to {local_mjcf}, but that file does not exist"
-    )
-  if hand_gen == 0:
     raise ValueError(
       f"Cannot determine hand generation from robot MJCF path {robot_mjcf!r}"
     )
 
+  hand_side: str | None = None
   if hand_gen == 1:
     from wuji_mjlab.assets.robots.wuji_hand.wuji_hand_cfg import _get_spec
+
+    anchor_index = next(
+      (
+        index
+        for index in range(len(mjcf_parts) - 1)
+        if mjcf_parts[index : index + 2] == ("src", "wuji_mjlab")
+      ),
+      None,
+    )
+    if anchor_index is None:
+      raise FileNotFoundError(
+        f"Cannot remap robot MJCF {robot_mjcf!r}: "
+        "the recorded path has no src/wuji_mjlab/ anchor"
+      )
+    local_mjcf = (
+      Path(wuji_mjlab.__file__)
+      .resolve()
+      .parent.joinpath(*mjcf_parts[anchor_index + 2 :])
+    )
+    if not local_mjcf.is_file():
+      local_mjcf = wuji_hand_xml_path()
   else:
-    from wuji_mjlab.assets.robots.wuji_hand2.wuji_hand2_cfg import _get_spec
+    from wuji_mjlab.assets.robots.wuji_hand2.description import glove_xml_path
+    from wuji_mjlab.assets.robots.wuji_hand2.description import (
+      load_hand2_spec as _get_spec,
+    )
+
+    hand_side = infer_hand_side({"robot_mjcf": robot_mjcf}, require=True)
+    # Recorded Hand 2 paths (submodule or package) all load the installed
+    # description package, the only Hand 2 model source.
+    local_mjcf = glove_xml_path(hand_side)
+  if not local_mjcf.is_file():
+    raise FileNotFoundError(
+      f"Robot MJCF {robot_mjcf!r} remaps to {local_mjcf}, but that file does not exist"
+    )
 
   try:
-    spec = _get_spec(local_mjcf)
+    if hand_gen == 1:
+      spec = _get_spec(local_mjcf)
+    else:
+      spec = _get_spec(local_mjcf, hand_side)
   except ValueError as exc:
     raise ValueError(f"Cannot parse robot MJCF {local_mjcf}: {exc}") from exc
   joint_order = [actuator.target for actuator in spec.actuators]
@@ -420,7 +514,7 @@ def _build_policy_identity(env_cfg: dict[str, Any]) -> dict[str, Any]:
   return {
     "policy_schema": _POLICY_SCHEMA,
     "hand_gen": hand_gen,
-    "robot_mjcf": robot_mjcf,
+    "robot_mjcf": portable_robot_mjcf(robot_mjcf),
     "joint_order": joint_order,
     "default_joint_pos": default_joint_pos,
     "default_joint_pos_source": "scene.entities.robot.init_state.joint_pos",
@@ -478,6 +572,8 @@ def _build_config(run_dir: str, env_cfg: dict[str, Any] | None) -> dict[str, Any
         config["history_len"] = history_len
 
   config.update(_build_policy_identity(env_cfg))
+  if config["hand_gen"] == 2:
+    config.update(recorded_gain_config(run_dir, config["joint_order"]))
   return config
 
 
@@ -501,48 +597,60 @@ def main() -> None:
   ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
   state_dict = _resolve_export_state_dict(ckpt)
 
-  arch = _build_architecture(agent_cfg, state_dict)
-  print("Inferred architecture:")
-  print(f"  num_actor_obs: {arch['num_actor_obs']}")
-  print(f"  hidden_dims:   {arch['hidden_dims']}")
-  print(f"  num_actions:   {arch['num_actions']}")
-  print(f"  activation:    {arch['activation']}")
-
-  _check_unsupported(state_dict, arch, agent_cfg)
-
-  norm_state = _extract_normalizer_state_dict(state_dict)
-  has_normalizer = bool(norm_state)
-  if has_normalizer:
-    normalizer = EmpiricalNormalization(arch["num_actor_obs"])
-    normalizer.load_state_dict(norm_state)
-    normalizer.eval()
-    print("  normalizer:    EmpiricalNormalization (loaded)")
+  recurrent_actor = actor_export._build_recurrent_actor(agent_cfg, state_dict)
+  if recurrent_actor is not None:
+    config["episode_length_s"] = actor_export._recurrent_episode_length_s(env_cfg)
+    exporter = recurrent_actor.as_onnx().eval()
+    dummy_input = exporter.get_dummy_inputs()
+    input_names = exporter.input_names
+    output_names = exporter.output_names
+    config["recurrent"] = actor_export._recurrent_config(recurrent_actor)
+    print(f"Recurrent architecture: {config['recurrent']}")
   else:
-    normalizer = nn.Identity()
-    print("  normalizer:    Identity (none in checkpoint)")
+    arch = _build_architecture(agent_cfg, state_dict)
+    print("Inferred architecture:")
+    print(f"  num_actor_obs: {arch['num_actor_obs']}")
+    print(f"  hidden_dims:   {arch['hidden_dims']}")
+    print(f"  num_actions:   {arch['num_actions']}")
+    print(f"  activation:    {arch['activation']}")
 
-  actor = MLP(
-    input_dim=arch["num_actor_obs"],
-    output_dim=arch["actor_output_dim"],
-    hidden_dims=arch["hidden_dims"],
-    activation=arch["activation"],
-  )
-  actor_state = _extract_actor_mlp_state_dict(state_dict)
-  actor.load_state_dict(actor_state)
-  actor.eval()
+    _check_unsupported(state_dict, arch, agent_cfg)
 
-  if arch["state_dependent_std"]:
-    actor = nn.Sequential(
-      actor,
-      HeteroscedasticGaussianDistribution(
-        arch["actor_output_dim"][1]
-      ).as_deterministic_output_module(),
+    norm_state = _extract_normalizer_state_dict(state_dict)
+    has_normalizer = bool(norm_state)
+    if has_normalizer:
+      normalizer = EmpiricalNormalization(arch["num_actor_obs"])
+      normalizer.load_state_dict(norm_state)
+      normalizer.eval()
+      print("  normalizer:    EmpiricalNormalization (loaded)")
+    else:
+      normalizer = nn.Identity()
+      print("  normalizer:    Identity (none in checkpoint)")
+
+    actor = MLP(
+      input_dim=arch["num_actor_obs"],
+      output_dim=arch["actor_output_dim"],
+      hidden_dims=arch["hidden_dims"],
+      activation=arch["activation"],
     )
-  exporter = _StandaloneExporter(normalizer, actor)
-  exporter.eval()
+    actor_state = _extract_actor_mlp_state_dict(state_dict)
+    actor.load_state_dict(actor_state)
+    actor.eval()
+
+    if arch["state_dependent_std"]:
+      actor = nn.Sequential(
+        actor,
+        HeteroscedasticGaussianDistribution(
+          arch["actor_output_dim"][1]
+        ).as_deterministic_output_module(),
+      )
+    exporter = _StandaloneExporter(normalizer, actor)
+    exporter.eval()
+    dummy_input = torch.zeros(1, arch["num_actor_obs"])
+    input_names = ["obs"]
+    output_names = ["actions"]
 
   onnx_path = os.path.join(run_dir, args.filename)
-  dummy_input = torch.zeros(1, arch["num_actor_obs"])
   print(f"\nExporting to: {onnx_path}")
   torch.onnx.export(
     exporter,
@@ -550,8 +658,8 @@ def main() -> None:
     onnx_path,
     export_params=True,
     opset_version=_ONNX_OPSET_VERSION,
-    input_names=["obs"],
-    output_names=["actions"],
+    input_names=input_names,
+    output_names=output_names,
     dynamic_axes={},
     dynamo=False,
   )
@@ -565,21 +673,9 @@ def main() -> None:
     os.remove(data_path)
     print("  Merged external data into single file")
 
-  print("\nVerification:")
-  session = ort.InferenceSession(onnx_path)
-  input_name = session.get_inputs()[0].name
-  output_name = session.get_outputs()[0].name
-  input_shape = session.get_inputs()[0].shape
-  output_shape = session.get_outputs()[0].shape
-  print(f"  input:  {input_name} {input_shape}")
-  print(f"  output: {output_name} {output_shape}")
+  actor_export._verify_export(onnx_path)
 
-  zero_input = np.zeros((1, arch["num_actor_obs"]), dtype=np.float32)
-  result = session.run([output_name], {input_name: zero_input})[0]
-  max_abs = np.max(np.abs(result))
-  print(f"  zero-input max|output|: {max_abs:.6f}")
-
-  config_path = os.path.join(run_dir, "config.json")
+  config_path = actor_export._config_path_for(onnx_path)
   with open(config_path, "w") as f:
     json.dump(config, f, indent=2)
   print(f"\nGenerated config: {config_path}")

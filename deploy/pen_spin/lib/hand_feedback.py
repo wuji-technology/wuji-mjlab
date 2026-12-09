@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Read-only Wuji Hand 2 joint feedback for visualization, independent of policy.
+"""Read-only WUJI Hand 2 joint feedback for visualization, independent of policy.
 
 Do not use Hand2Compat here: its close() disables motors. This connection only
 subscribes to joint_states and releases its own subscription/connection.

@@ -50,7 +50,7 @@ def load_yaml(file_path: str) -> dict[str, Any]:
 
 
 def get_control_config() -> dict[str, Any]:
-    """Load control.yaml (deploy-side timing / smoothing / joint limits)."""
+    """Load control.yaml (deploy-side timing)."""
     return load_yaml(CONTROL_CONFIG_FILE)
 
 
@@ -59,40 +59,23 @@ def get_joint_limits() -> np.ndarray:
 
     Returns:
         Joint limits array with shape (20, 2) containing [lower, upper]
-        bounds for each joint in radians.
+        bounds for each joint in radians, read from the hand MJCF the
+        deployment scene is built from.
     """
-    cfg = get_control_config()
-    return np.array(cfg['joint_limits'], dtype=np.float64)
+    from lib.hand2_model import load_hand_spec
+    from lib.motion_clip import RIGHT_FINGER_JOINT_NAMES
+    from lib.scene_builder import ROBOT_MJCF
+
+    model = load_hand_spec(ROBOT_MJCF).compile()
+    return np.array([model.joint(name).range for name in RIGHT_FINGER_JOINT_NAMES],
+                    dtype=np.float64)
 
 
 def get_timing() -> dict[str, float]:
     """Get timing parameters.
 
     Returns:
-        Dictionary with ctrl_dt, servo_hz, idle_viewer_hz and
-        jv_lowpass_cutoff_hz.
+        Dictionary with servo_hz, idle_viewer_hz and jv_lowpass_cutoff_hz.
     """
     cfg = get_control_config()
     return cfg['timing']
-
-
-def get_gains() -> dict[str, Any]:
-    """Hand drive gains: kp, kd, effort, kp_joint, kd_joint, effort_joint.
-
-    ``--gains k=v`` is a deviation from these, so this is the only place a
-    forgotten flag can fall back to. Missing per-joint blocks come back as empty
-    dicts rather than None, because every caller merges them.
-    """
-    cfg = get_control_config()['gains']
-    result = {
-        'kp': float(cfg['kp']),
-        'kd': float(cfg['kd']),
-        'effort': float(cfg['effort']),
-        'kp_joint': dict(cfg.get('kp_joint') or {}),
-        'kd_joint': dict(cfg.get('kd_joint') or {}),
-        'effort_joint': dict(cfg.get('effort_joint') or {}),
-    }
-    for key in ('kp', 'kd', 'effort'):
-        if not np.isfinite(result[key]) or result[key] < 0:
-            raise ValueError(f"gains.{key} must be finite and nonnegative")
-    return result

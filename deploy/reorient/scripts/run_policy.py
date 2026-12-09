@@ -1,24 +1,62 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Wuji Hand cube-reorient policy runner (process 2 of 3), gen1 + gen2."""
+"""WUJI Hand cube-reorient policy runner (process 2 of 3), gen1 + gen2."""
 from __future__ import annotations
 
 import argparse
+import hashlib
+import itertools
 import math
+import os
+import re
 import time
+from datetime import datetime
 from pathlib import Path
+from typing import BinaryIO
 
 import numpy as np
 from wuji_reorient_deploy import config_loader
-from wuji_reorient_deploy.constants import load_constants
+from wuji_reorient_deploy.constants import (
+  cage_up_axis_sign, check_gen_side, joint_names, load_constants
+)
 from wuji_reorient_deploy.drivers import make_driver
-from wuji_reorient_deploy.math_utils import quat_inv, quat_mul
+from wuji_reorient_deploy.math_utils import matrix_from_quat, quat_inv, quat_mul
 from wuji_reorient_deploy.obs_builder import ActionPostprocessor, ObsAssembler
-from wuji_reorient_deploy.onnx_policy import ONNXPolicy
+from wuji_reorient_deploy.onnx_policy import Hand2Gains, ONNXPolicy
 from wuji_reorient_deploy.zmq_bridge import CubeReceiver, GoalPublisher, JointPublisher
 
 _POLICY_DIR = Path(__file__).resolve().parents[1] / "policies"
+
+_LOG_DIR_ENV = "WUJI_REORIENT_LOG_DIR"
+_LOG_DIR_DEFAULT = "/tmp/wuji-reorient-deploy"
+_LOG_NAME_MAX = 200
+# Room kept free for the "-N" that _claim_log appends to a taken name (up to seven digits).
+_LOG_SEQ_RESERVE = 8
+_LOG_SN_MAX = 32
+_FILENAME_UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def _pick(cli, cfg_dict, key, fallback):
+  return cli if cli is not None else float(cfg_dict.get(key, fallback))
+
+
+def _require_positive_finite(name: str, value) -> None:
+  bad = [float(x) for x in np.ravel(value) if not (math.isfinite(x) and x > 0)]
+  if bad:
+    raise SystemExit(
+      f"[run_policy] {name} must be finite and > 0, got {bad if np.ndim(value) else bad[0]}"
+    )
+
+
+def gain_report(names: tuple[str, ...], gains: Hand2Gains, verbose: bool) -> list[str]:
+  lines = [f"[run_policy] gains (MIT_V2): {gains.summary()}"]
+  if verbose:
+    lines += [
+      f"[run_policy]   {name} kp={p:.4f} kd={d:.4f} torque_limit={t:.4f}"
+      for name, p, d, t in zip(names, gains.kp, gains.kd, gains.torque_limit, strict=True)
+    ]
+  return lines
 
 
 def _rand_quat() -> np.ndarray:
@@ -116,17 +154,154 @@ class AutoGoal:
     return self.goal
 
 
-def _shutdown(driver, rec: dict | None, log_npz: str | None) -> None:
+class CageDropDetector:
+  """Track the training cage counter from measured joints and tag-frame cube pose."""
+
+  def __init__(self, gen: int, hand_side: str, const):
+    import mujoco
+    from wuji_reorient_deploy.repo_assets import load_hand_spec
+
+    self._mujoco = mujoco
+    self._model = load_hand_spec(gen, hand_side).compile()
+    self._data = mujoco.MjData(self._model)
+    palm_name = f"{hand_side}_palm_link"
+    self._palm_id = self._model.body(palm_name).id
+    body_names = [palm_name] + [
+      f"{hand_side}_finger{finger}_link{link}"
+      for finger in range(1, 6) for link in range(1, 5)
+    ]
+    self._body_ids = np.array([self._model.body(name).id for name in body_names])
+    self._qpos_ids = np.array([
+      self._model.joint(name).qposadr[0] for name in joint_names(hand_side)
+    ])
+    self._tag_pos = const.tag_in_palm_pos
+    self._tag_rotation = matrix_from_quat(const.tag_in_palm_quat)
+    # Match reorient_terms.py and the Hand2 env_cfgs.py overrides without importing
+    # the training stack into deployment.
+    self._up_axis, self._up_sign = cage_up_axis_sign(gen, hand_side)
+    self._threshold, self._max_count = {
+      1: (10, 15.0), 2: (25, 37.5),
+    }[gen]
+    self._counter = 0.0
+
+  def update(self, joint_pos: np.ndarray, cube_pos_tag: np.ndarray) -> bool:
+    self._data.qpos[self._qpos_ids] = joint_pos
+    self._mujoco.mj_kinematics(self._model, self._data)
+    palm_pos = self._data.xpos[self._palm_id]
+    palm_rotation = self._data.xmat[self._palm_id].reshape(3, 3)
+    hand_in_palm = (self._data.xpos[self._body_ids] - palm_pos) @ palm_rotation
+    lo = hand_in_palm.min(axis=0) - 0.01
+    hi = hand_in_palm.max(axis=0) + 0.01
+    if self._up_sign == 1.0:
+      hi[self._up_axis] = hand_in_palm[:, self._up_axis].max() + 0.03
+    else:
+      lo[self._up_axis] = hand_in_palm[:, self._up_axis].min() - 0.03
+    cube_in_palm = self._tag_pos + self._tag_rotation @ cube_pos_tag
+    outside = bool(np.any(cube_in_palm < lo) or np.any(cube_in_palm > hi))
+    self._counter = min(self._counter + 1.0, self._max_count) if outside \
+        else max(self._counter - 0.5, 0.0)
+    return self._counter >= self._threshold
+
+
+def _filename_part(text: str) -> str:
+  return _FILENAME_UNSAFE.sub("-", text).strip("-._")
+
+
+def _log_root() -> Path:
+  return Path(os.environ.get(_LOG_DIR_ENV) or _LOG_DIR_DEFAULT).expanduser().absolute()
+
+
+def _auto_log_name(started: datetime, sn: str | None, hand: str, ckpt: str) -> str:
+  """Name the log after the run: start time, hand, and the policy that was loaded.
+
+  The policy is its run directory plus the first 8 hex digits of the ONNX SHA-256; only the
+  run directory is shortened to keep the name within ``_LOG_NAME_MAX``.
+  """
+  path = Path(ckpt).resolve()
+  run = _filename_part(path.parent.name) or _filename_part(path.stem) or "policy"
+  with open(ckpt, "rb") as f:
+    sha = hashlib.file_digest(f, "sha256").hexdigest()[:8]
+  sn_part = _filename_part(sn or "")[:_LOG_SN_MAX] or "auto"
+  head = f"{started:%Y%m%d-%H%M%S}_{sn_part}_{hand}_"
+  tail = f"-{sha}.npz"
+  room = _LOG_NAME_MAX - _LOG_SEQ_RESERVE - len(head) - len(tail)
+  return f"{head}{run[:room].rstrip('-._')}{tail}"
+
+
+def _log_path(
+  p: argparse.ArgumentParser, args: argparse.Namespace, ckpt: str, sn: str | None,
+  started: datetime,
+) -> Path:
+  """Fail now, not after a full real-hand run, if the per-tick log cannot be written on exit."""
+  if args.log_npz is None:
+    directory = _log_root() / f"{started:%Y%m%d}"
+    what = "the automatic log"
+    hint = f"; set {_LOG_DIR_ENV} to a writable directory or pass --no-log"
+    try:
+      name = _auto_log_name(started, "mock" if args.mock else sn, args.hand, ckpt)
+    except OSError as e:
+      p.error(f"cannot read checkpoint {ckpt!r}: {e.strerror}")
+  else:
+    path = Path(args.log_npz).expanduser().absolute()
+    if path.suffix != ".npz":
+      p.error(f"--log-npz {args.log_npz!r} must end with .npz")
+    directory, name, what, hint = path.parent, path.name, "--log-npz", ""
+  try:
+    directory.mkdir(parents=True, exist_ok=True)
+  except OSError as e:
+    p.error(f"{what} cannot create directory {str(directory)!r}: {e}{hint}")
+  if not os.access(directory, os.W_OK | os.X_OK):
+    p.error(f"{what} directory {str(directory)!r} is not writable{hint}")
+  return directory / name
+
+
+def _log_names(path: Path, stamp: str | None):
+  yield path
+  stem = path.stem
+  if stamp is not None:
+    stem = f"{stem}-{stamp}"
+    yield path.with_name(f"{stem}.npz")
+  for n in itertools.count(2):
+    yield path.with_name(f"{stem}-{n}.npz")
+
+
+def _claim_log(path: Path, stamp: str | None) -> BinaryIO:
+  """Create the log file now, so the path printed at startup is the one that gets written.
+
+  Exclusive creation, not an existence check followed by a write: of two runs that pick the
+  same name in the same second, the later one gets the next free name instead of replacing
+  the earlier log. A taken name becomes ``<name>-2``, ``<name>-3``, ...; with ``stamp`` (an
+  explicit --log-npz) the first alternative is ``<name>-<stamp>``.
+  """
+  for candidate in _log_names(path, stamp):
+    try:
+      return open(candidate, "xb")
+    except FileExistsError:
+      pass
+
+
+def _save_log(rec: dict, log_file: BinaryIO) -> None:
+  ticks = len(rec["t"])
+  with log_file:
+    if ticks:
+      np.savez(log_file, **{k: np.asarray(v) for k, v in rec.items()})
+  if ticks:
+    print(f"[run_policy] per-tick log ({ticks} ticks) → {log_file.name}")
+  else:
+    os.unlink(log_file.name)
+    print(f"[run_policy] no ticks recorded, removed the empty log {log_file.name}")
+
+
+def _shutdown(driver, rec: dict | None, log_file: BinaryIO | None) -> None:
   print("[run_policy] disabling hand…")
   try:
     driver.close()
   except BaseException as e:  # noqa: BLE001 - a failed disable must still be reported
     print(f"[run_policy] ⚠ driver.close() FAILED: {e} — HAND MAY STILL BE LIVE")
 
-  if rec is not None and rec["t"] and log_npz:
+  if log_file is not None:
     try:
-      np.savez(log_npz, **{k: np.asarray(v) for k, v in rec.items()})
-      print(f"[run_policy] per-tick log ({len(rec['t'])} ticks) → {log_npz}")
+      _save_log(rec, log_file)
     except BaseException as e:  # noqa: BLE001 - log loss must never mask shutdown
       print(f"[run_policy] ⚠ per-tick log NOT saved: {e}")
 
@@ -135,7 +310,7 @@ def main() -> None:
   p = argparse.ArgumentParser()
   p.add_argument("--gen", type=int, choices=(1, 2), default=2,
                 help="hand generation (default: 2)")
-  p.add_argument("--hand", choices=["right"], required=True)
+  p.add_argument("--hand", choices=["right", "left"], required=True)
   p.add_argument("--ckpt", type=str, default=None,
                  help="ONNX path (default policies/policy_hand{gen}_<hand>.onnx)")
   p.add_argument("--sn", type=str, default=None,
@@ -158,21 +333,18 @@ def main() -> None:
     type=float,
     default=0.5,
     help="stop if the cube pose is older than this many seconds; 0 disables "
-         "(default: 0.5, matching the Wuji Hand 2 driver's joint-state fault timeout)",
+         "(default: 0.5, matching the WUJI Hand 2 driver's joint-state fault timeout)",
   )
   p.add_argument("--servo-hz", type=float, default=None)
-  p.add_argument("--effort-limit", type=float, default=None)
-  p.add_argument("--pd-scale", type=float, default=None,
-                 help="scale training-time per-joint kp; kd follows sqrt(scale) "
-                      "to preserve damping ratio (default comes from config pd_scale)")
-  p.add_argument("--kp-scale", type=float, default=None,
-                 help="override --pd-scale for training-time per-joint kp")
-  p.add_argument("--kd-scale", type=float, default=None,
-                 help="override --pd-scale for training-time per-joint kd")
+  p.add_argument("--effort-limit", type=float, default=None,
+                 help="WUJI Hand 1 only, amperes (default: the Hand 1 driver's 0.5); WUJI "
+                      "Hand 2 torque limits come from the policy's config.json")
+  p.add_argument("--verbose", action="store_true",
+                 help="print every joint's kp/kd/torque limit at startup, not just min/max")
   p.add_argument("--ema-alpha", type=float, default=None,
-                 help="action smoothing (lower = slower/smoother; trained value 0.5)")
+                 help="action smoothing (lower = slower/smoother)")
   p.add_argument("--action-scale", type=float, default=None,
-                 help="per-action motion size (lower = smaller motions; trained value 0.5)")
+                 help="per-action motion size (lower = smaller motions)")
   p.add_argument("--success-threshold", type=float, default=None)
   p.add_argument("--goal-hold", type=float, default=None)
   p.add_argument("--goal-timeout", type=float, default=None)
@@ -182,10 +354,22 @@ def main() -> None:
   p.add_argument("--no-rest", action="store_true",
                  help="disable the post-goal rest")
   p.add_argument("--seed", type=int, default=0)
-  p.add_argument("--log-npz", default=None,
-                 help="record per-tick obs/action/target/encoders/cube/goal to this "
-                      "npz on exit (e.g. /tmp/run_log.npz)")
+  log = p.add_mutually_exclusive_group()
+  log.add_argument("--log-npz", default=None, metavar="PATH",
+                   help="write the per-tick log (obs/action/target/encoders/cube/goal) to PATH "
+                        f"on exit, instead of {_LOG_DIR_DEFAULT}/YYYYMMDD/"
+                        "<start>_<sn>_<hand>_<policy>.npz (the directory comes from "
+                        f"${_LOG_DIR_ENV} if set); a taken name is never overwritten, the log "
+                        "goes to <name>-YYYYMMDD-HHMMSS.npz instead")
+  log.add_argument("--no-log", action="store_true", help="do not record the per-tick log")
   args = p.parse_args()
+  try:
+    check_gen_side(args.gen, args.hand)
+  except ValueError as e:
+    p.error(str(e))
+  if args.gen == 2 and args.effort_limit is not None:
+    p.error("--effort-limit applies to WUJI Hand 1 only (amperes); WUJI Hand 2 torque "
+            "limits come from the policy's config.json (torque_limit_nm)")
   if not math.isfinite(args.cube_wait) or args.cube_wait < 0:
     p.error("--cube-wait must be a finite non-negative number")
   if not math.isfinite(args.cube_timeout) or args.cube_timeout < 0:
@@ -193,59 +377,70 @@ def main() -> None:
   np.random.seed(args.seed)
 
   ctl, gl = config_loader.control(), config_loader.goal()
-  def pick(cli, cfg_dict, key, fallback):
-    return cli if cli is not None else float(cfg_dict.get(key, fallback))
-  effort_limit = (args.effort_limit if args.gen == 1
-                  else pick(args.effort_limit, ctl, "effort_limit_a", 1.5))
-  servo_hz = pick(args.servo_hz, ctl, "servo_hz", 100.0)
-  success_threshold = pick(args.success_threshold, gl, "success_threshold_rad", 0.4)
-  goal_hold = pick(args.goal_hold, gl, "hold_s", 0.5)
-  goal_timeout = pick(args.goal_timeout, gl, "timeout_s", 8.0)
-  goal_rest = 0.0 if args.no_rest else pick(args.goal_rest, gl, "rest_s", 3.0)
+  servo_hz = _pick(args.servo_hz, ctl, "servo_hz", 100.0)
+  success_threshold = _pick(args.success_threshold, gl, "success_threshold_rad", 0.4)
+  goal_hold = _pick(args.goal_hold, gl, "hold_s", 0.5)
+  goal_timeout = _pick(args.goal_timeout, gl, "timeout_s", 8.0)
+  goal_rest = 0.0 if args.no_rest else _pick(args.goal_rest, gl, "rest_s", 3.0)
   sn = args.sn or config_loader.serial_number(args.hand) or None
 
   const = load_constants(args.gen, args.hand)
-  pd_scale = args.pd_scale if args.pd_scale is not None else float(ctl.get("pd_scale", 2.0))
-  kp_scale = args.kp_scale if args.kp_scale is not None else pd_scale
-  kd_scale = args.kd_scale if args.kd_scale is not None else pd_scale ** 0.5
-  kp = const.sim_kp * kp_scale
-  kd = const.sim_kd * kd_scale
   ckpt = args.ckpt or str(_POLICY_DIR / f"policy_hand{args.gen}_{args.hand}.onnx")
-  policy = ONNXPolicy(ckpt, const)
-  cfg = policy.config
-  ctrl_dt = float(cfg.get("ctrl_dt", 0.05))
-  ema_alpha = args.ema_alpha if args.ema_alpha is not None \
-      else float(ctl.get("ema_alpha", cfg.get("ema_alpha", 0.5)))
-  action_scale = args.action_scale if args.action_scale is not None \
-      else float(ctl.get("action_scale", cfg.get("action_scale", 0.5)))
-  if ema_alpha != cfg.get("ema_alpha", 0.5) or action_scale != cfg.get("action_scale", 0.5):
-    print(f"[run_policy] OVERRIDE ema_alpha={ema_alpha} action_scale={action_scale} "
-          f"(trained: ema={cfg.get('ema_alpha')} scale={cfg.get('action_scale')})")
-  post = ActionPostprocessor(
-    const,
-    action_scale=action_scale,
-    ema_alpha=ema_alpha,
-    warmup_time_s=cfg.get("warmup_time_s", 0.4),
-    ctrl_dt=ctrl_dt,
-  )
-  asm = ObsAssembler(const)
-  init_goal = None
-  if args.initial_goal is not None:
-    init_goal = np.array([float(x) for x in args.initial_goal.split(",")], dtype=np.float64)
-  goal_gen = AutoGoal(success_threshold, goal_hold, goal_timeout, ctrl_dt,
-                      mode=args.goal_mode, initial_goal=init_goal, rest_s=goal_rest)
-
-  driver_kwargs = {"kp": kp, "kd": kd}
-  if args.gen == 2 or args.effort_limit is not None:
-    driver_kwargs["effort_limit_a"] = effort_limit
-  driver = make_driver(
-    args.gen, args.hand, sn, mock=args.mock, constants=const, **driver_kwargs,
-  )
-  rec = {k: [] for k in ("t", "obs", "raw", "target", "enc", "cube_pos",
-                         "cube_quat", "goal", "err_deg")} if args.log_npz else None
-  # Everything after the driver is live must reach the finally, so the hand is
-  # disabled on any exit path.
+  started = datetime.now()
+  log_path = None if args.no_log else _log_path(p, args, ckpt, sn, started)
+  policy = ONNXPolicy(ckpt, const, hand_side=args.hand)
+  driver = None
+  rec = None
+  log_file = None
   try:
+    const = policy.constants
+    cfg = policy.config
+    if args.gen == 2:
+      gains = policy.hand2_gains()
+      for line in gain_report(joint_names(args.hand), gains, args.verbose):
+        print(line)
+      driver_kwargs = {"kp": gains.kp, "kd": gains.kd, "torque_limit_nm": gains.torque_limit}
+      drive_note = (f"control=MIT_V2 torque_limit[{gains.torque_limit.min():.3f}-"
+                    f"{gains.torque_limit.max():.3f}] N*m")
+    else:
+      driver_kwargs = {}
+      if args.effort_limit is not None:
+        driver_kwargs["effort_limit_a"] = args.effort_limit
+      drive_note = f"effort={0.5 if args.effort_limit is None else args.effort_limit}A"
+    ctrl_dt = float(cfg.get("ctrl_dt", 0.05))
+    episode_steps = None
+    if policy.recurrent is not None:
+      episode_length_s = cfg.get("episode_length_s")
+      if (type(episode_length_s) not in (int, float)
+          or not math.isfinite(episode_length_s) or episode_length_s <= 0):
+        raise ValueError("recurrent policy requires a positive finite episode_length_s")
+      _require_positive_finite("ctrl_dt", ctrl_dt)
+      episode_steps = math.ceil(episode_length_s / ctrl_dt)
+    ema_alpha = args.ema_alpha if args.ema_alpha is not None \
+        else float(ctl.get("ema_alpha", cfg.get("ema_alpha", 0.5)))
+    action_scale = args.action_scale if args.action_scale is not None \
+        else float(ctl.get("action_scale", cfg.get("action_scale", 0.5)))
+    if ema_alpha != cfg.get("ema_alpha", 0.5) or action_scale != cfg.get("action_scale", 0.5):
+      print(f"[run_policy] OVERRIDE ema_alpha={ema_alpha} action_scale={action_scale} "
+            f"(trained: ema={cfg.get('ema_alpha')} scale={cfg.get('action_scale')})")
+    post = ActionPostprocessor(
+      const,
+      action_scale=action_scale,
+      ema_alpha=ema_alpha,
+      warmup_time_s=cfg.get("warmup_time_s", 0.4),
+      ctrl_dt=ctrl_dt,
+    )
+    asm = ObsAssembler(const)
+    init_goal = None
+    if args.initial_goal is not None:
+      init_goal = np.array([float(x) for x in args.initial_goal.split(",")], dtype=np.float64)
+    goal_gen = AutoGoal(success_threshold, goal_hold, goal_timeout, ctrl_dt,
+                        mode=args.goal_mode, initial_goal=init_goal, rest_s=goal_rest)
+    cage = CageDropDetector(args.gen, args.hand, const) if policy.recurrent is not None else None
+
+    driver = make_driver(
+      args.gen, args.hand, sn, mock=args.mock, constants=const, **driver_kwargs,
+    )
     goal_pub = GoalPublisher()
     joint_pub = JointPublisher()
     cube_recv = CubeReceiver()
@@ -257,13 +452,21 @@ def main() -> None:
       )
 
     mode = "MOCK (no hardware)" if args.mock else f"REAL sn={sn or 'auto-connect'}"
-    kp_repr = f"per-joint[{kp.min():.3f}-{kp.max():.3f}] kp_scale={kp_scale} kd_scale={kd_scale}"
-    displayed_effort_limit = 0.5 if effort_limit is None else effort_limit
     print(f"[run_policy] gen={args.gen} hand={args.hand} ckpt={Path(ckpt).name} ctrl_dt={ctrl_dt} "
-          f"driver={mode} kp={kp_repr} effort={displayed_effort_limit}A goal_rest={goal_rest}s")
+          f"driver={mode} {drive_note} goal_rest={goal_rest}s")
+    if log_path is None:
+      print("[run_policy] per-tick log disabled (--no-log)")
+    else:
+      stamp = None if args.log_npz is None else f"{started:%Y%m%d-%H%M%S}"
+      log_file = _claim_log(log_path, stamp)
+      rec = {k: [] for k in ("t", "obs", "raw", "target", "enc", "cube_pos",
+                             "cube_quat", "goal", "err_deg")}
+      print(f"[run_policy] log-npz -> {log_file.name}")
     print(f"[run_policy] policy config: {cfg}")
     print("[run_policy] homing…")
     driver.home()
+    policy.reset()
+    episode_step = 0
     if not args.mock:
       input("[run_policy] hand homed. Press ENTER to let the policy take "
             "control of the real hand (Ctrl+C to abort)... ")
@@ -290,6 +493,7 @@ def main() -> None:
 
       age = cube_recv.age_s()
       if args.cube_timeout > 0 and (age is None or age > args.cube_timeout):
+        policy.reset()
         shown = "never" if age is None else f"{age:.2f}s"
         print(f"\n[run_policy] ⛔ VISION STALE — no cube pose for {shown} "
               "(camera down / tag occluded / world frame lost); "
@@ -297,7 +501,14 @@ def main() -> None:
         break
 
       t0 = time.monotonic()
+      if episode_steps is not None:
+        dropped = cage.update(enc, cube_pos)
+        if dropped or episode_step >= episode_steps:
+          policy.reset()
+          episode_step = 0
       raw = policy(obs)
+      if episode_steps is not None:
+        episode_step += 1
       prev_target = target
       target = post.process(raw)
 
@@ -344,13 +555,17 @@ def main() -> None:
           print(f"[run_policy] temp: {summary}", flush=True)
         last_temp_report = now
   except KeyboardInterrupt:
-    print("\n[run_policy] Ctrl+C — homing hand…")
-    try:
-      driver.home()
-    except Exception:
-      pass
+    policy.reset()
+    if driver is not None:
+      print("\n[run_policy] Ctrl+C — homing hand…")
+      try:
+        driver.home()
+      except Exception:
+        pass
   finally:
-    _shutdown(driver, rec, args.log_npz)
+    policy.reset()
+    if driver is not None:
+      _shutdown(driver, rec, log_file)
 
 
 if __name__ == "__main__":

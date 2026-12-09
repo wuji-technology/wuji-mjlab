@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Transform wrist-tag poses into the physical Wuji Hand 2 wrist frame.
+"""Transform wrist-tag poses into the physical WUJI Hand 2 wrist frame.
 
 Positions use metres and quaternions use (w, x, y, z)."""
 

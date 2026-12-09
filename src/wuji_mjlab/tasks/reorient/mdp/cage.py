@@ -28,15 +28,25 @@ _CAGE_UP_MARGIN = 0.03
 _DEFAULT_CAGE_UP_AXIS = REORIENT_PALM_NORMAL_AXIS
 
 
+def _validate_cage_up_sign(up_sign: float) -> None:
+  if up_sign not in (-1.0, 1.0):
+    raise ValueError(f"up_sign must be 1.0 or -1.0, got {up_sign}")
+
+
 def _compute_cage_bounds_in_palm(
   hand_in_palm: torch.Tensor,
   margin: float,
   up_margin: float = _CAGE_UP_MARGIN,
   up_axis: int = _DEFAULT_CAGE_UP_AXIS,
+  up_sign: float = 1.0,
 ) -> tuple[torch.Tensor, torch.Tensor]:
+  _validate_cage_up_sign(up_sign)
   lo = hand_in_palm.min(dim=1).values - margin
   hi = hand_in_palm.max(dim=1).values + margin
-  hi[:, up_axis] = hand_in_palm[:, :, up_axis].max(dim=1).values + up_margin
+  if up_sign == 1.0:
+    hi[:, up_axis] = hand_in_palm[:, :, up_axis].max(dim=1).values + up_margin
+  else:
+    lo[:, up_axis] = hand_in_palm[:, :, up_axis].min(dim=1).values - up_margin
   return lo, hi
 
 
@@ -46,9 +56,14 @@ def _compute_cage_aabb_escape_in_palm(
   margin: float,
   up_margin: float = _CAGE_UP_MARGIN,
   up_axis: int = _DEFAULT_CAGE_UP_AXIS,
+  up_sign: float = 1.0,
 ) -> torch.Tensor:
   lo, hi = _compute_cage_bounds_in_palm(
-    hand_in_palm, margin=margin, up_margin=up_margin, up_axis=up_axis
+    hand_in_palm,
+    margin=margin,
+    up_margin=up_margin,
+    up_axis=up_axis,
+    up_sign=up_sign,
   )
   return (torch.relu(lo - cube_in_palm) + torch.relu(cube_in_palm - hi)).sum(dim=-1)
 
@@ -59,6 +74,7 @@ def _compute_cage_escape_dist(
   robot_cfg: SceneEntityCfg,
   margin: float,
   up_axis: int,
+  up_sign: float = 1.0,
 ) -> torch.Tensor:
   obj: Entity = env.scene[object_cfg.name]
   robot: Entity = env.scene[robot_cfg.name]
@@ -83,6 +99,7 @@ def _compute_cage_escape_dist(
     margin=margin,
     up_margin=_CAGE_UP_MARGIN,
     up_axis=up_axis,
+    up_sign=up_sign,
   )
 
 
@@ -128,6 +145,8 @@ class CageEscapePenalty(ManagerTermBase):
     self._robot_cfg: SceneEntityCfg = params.get("robot_cfg", _DEFAULT_ROBOT_CFG)
     self._margin: float = params.get("margin", 0.01)
     self._up_axis: int = params.get("up_axis", _DEFAULT_CAGE_UP_AXIS)
+    self._up_sign: float = params.get("up_sign", 1.0)
+    _validate_cage_up_sign(self._up_sign)
     self._max_outside_steps: int = params.get("max_outside_steps", 10)
     self._drop_scale: float = params.get("drop_scale", 4.0)
     self._counter_decay_rate: float = params.get("counter_decay_rate", 0.5)
@@ -151,6 +170,7 @@ class CageEscapePenalty(ManagerTermBase):
     robot_cfg: SceneEntityCfg | None = None,
     margin: float | None = None,
     up_axis: int | None = None,
+    up_sign: float | None = None,
     max_outside_steps: int | None = None,
     drop_scale: float | None = None,
     counter_decay_rate: float | None = None,
@@ -160,6 +180,8 @@ class CageEscapePenalty(ManagerTermBase):
     robot_cfg = self._robot_cfg if robot_cfg is None else robot_cfg
     margin = self._margin if margin is None else margin
     up_axis = self._up_axis if up_axis is None else up_axis
+    up_sign = self._up_sign if up_sign is None else up_sign
+    _validate_cage_up_sign(up_sign)
     max_outside_steps = (
       self._max_outside_steps if max_outside_steps is None else max_outside_steps
     )
@@ -169,7 +191,9 @@ class CageEscapePenalty(ManagerTermBase):
     )
     max_count = self._max_count if max_count is None else max_count
 
-    escape_dist = _compute_cage_escape_dist(env, object_cfg, robot_cfg, margin, up_axis)
+    escape_dist = _compute_cage_escape_dist(
+      env, object_cfg, robot_cfg, margin, up_axis, up_sign
+    )
     outside = escape_dist > 0
 
     self._penalty_counter = update_cage_penalty_counter(
@@ -208,6 +232,7 @@ class CageEscapePenalty(ManagerTermBase):
       margin=self._margin,
       up_margin=_CAGE_UP_MARGIN,
       up_axis=self._up_axis,
+      up_sign=self._up_sign,
     )
     escape = _compute_cage_aabb_escape_in_palm(
       cube_in_palm,
@@ -215,6 +240,7 @@ class CageEscapePenalty(ManagerTermBase):
       margin=self._margin,
       up_margin=_CAGE_UP_MARGIN,
       up_axis=self._up_axis,
+      up_sign=self._up_sign,
     )
 
     palm_rot = matrix_from_quat(palm_quat)

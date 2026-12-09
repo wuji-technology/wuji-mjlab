@@ -2,6 +2,8 @@
 # Copyright 2026 Wuji Technology Co., Ltd.
 """Robot-agnostic manager-based pen-spin (single-hand tracking) config."""
 
+from pathlib import Path
+
 from mjlab.envs import ManagerBasedRlEnvCfg
 from mjlab.managers import (
   EventTermCfg,
@@ -22,6 +24,11 @@ from wuji_mjlab.tasks.pen_spin.mdp.commands import SingleHandTrackingCommandCfg
 HARDWARE_PEN_LENGTH_M = 0.250
 HARDWARE_PEN_DIAMETER_M = 0.0149
 PEN_MASS_KG = 0.030
+
+# Continuous multi-axis rotation: the motion set of the released policy.
+DEFAULT_RECIPE_PATH = (
+  Path(__file__).resolve().parent / "data/recipe/03_continuous_multi_axis.json"
+)
 
 
 def _pen_asset_cfg() -> SceneEntityCfg:
@@ -92,9 +99,13 @@ def make_pen_spin_env_cfg() -> ManagerBasedRlEnvCfg:
       params={"asset_cfg": finger_joints, "biased": True},
       noise=UniformNoiseCfg(n_min=-0.015, n_max=0.015),
     ),
+    # The hand reports no velocity: deploy differences the position and low-passes
+    # it, and the policy trains on that same estimate. The critic keeps the true
+    # velocity. lowpass_cutoff_hz must equal jv_lowpass_cutoff_hz in
+    # deploy/pen_spin/config/control.yaml.
     "joint_vel": ObservationTermCfg(
-      mdp.joint_vel_rel,
-      params={"asset_cfg": finger_joints},
+      mdp.JointVelFiniteDifference,
+      params={"asset_cfg": finger_joints, "lowpass_cutoff_hz": 100.0},
       scale=0.25,
       noise=UniformNoiseCfg(n_min=-0.05, n_max=0.05),
     ),
@@ -177,7 +188,7 @@ def make_pen_spin_env_cfg() -> ManagerBasedRlEnvCfg:
     scene=SceneCfg(
       terrain=TerrainEntityCfg(terrain_type="plane"),
       entities={"object": get_pen_cfg(PEN_MASS_KG)},
-      num_envs=4096,
+      num_envs=16384,
       env_spacing=0.0,
     ),
     observations={
@@ -195,7 +206,7 @@ def make_pen_spin_env_cfg() -> ManagerBasedRlEnvCfg:
     },
     commands={
       "motion": SingleHandTrackingCommandCfg(
-        recipe_path="",
+        recipe_path=str(DEFAULT_RECIPE_PATH),
         axis_point_radius_m=0.10,
         debug_vis=False,
       )
@@ -206,7 +217,7 @@ def make_pen_spin_env_cfg() -> ManagerBasedRlEnvCfg:
     metrics={},
     terminations={},
     viewer=ViewerConfig(
-      # The Wuji Hand 2 wrist is fixed at z=0.5 m.  Looking near the ground
+      # The WUJI Hand 2 wrist is fixed at z=0.5 m.  Looking near the ground
       # frames only its shadow instead of the hand and pen.
       lookat=(0.0, 0.0, 0.5),
       distance=0.45,

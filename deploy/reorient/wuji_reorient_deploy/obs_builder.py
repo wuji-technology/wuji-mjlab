@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""207-dim observation assembly + action post-processing, in plain numpy.
+"""Policy-configured observation assembly + action post-processing, in plain numpy.
 
-  policy group (term-major, history flattened oldest→newest, H=3):
+  policy group (term-major, history flattened oldest→newest):
     noisy_joint_angles (20) : clamp((q-center)/(half+1e-6), -1, 1)   [noise off in deploy]
     qpos_error         (20) : norm(q) - norm(target)
     cube_pos_in_tag    (3)  : cube position in tag frame            [from observer]
     cube_ori_error     (6)  : rot6d(cube_quat_tag ⊗ goal_quat_tag⁻¹) [from observer + goal]
     action_history     (20) : previous raw policy action
-  → 3 × (20+20+3+6+20) = 207
+  → history_len × (20+20+3+6+20)
 """
 from __future__ import annotations
 

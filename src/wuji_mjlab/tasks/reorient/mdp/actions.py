@@ -14,7 +14,7 @@ def warmup_steps(warmup_time_s: float, step_dt: float) -> int:
 
   The bound must not be tested by comparing ``step_index * step_dt`` against
   ``warmup_time_s`` in floating point.
-  Mirrored in ``deploy/reorient/wuji_reorient_deploy/obs_builder.py``; a test pins them equal.
+  Mirrored in ``deploy/reorient/wuji_reorient_deploy/obs_builder.py``; keep the two equal.
   """
   if step_dt <= 0.0:
     raise ValueError(f"step_dt must be positive, got {step_dt}")

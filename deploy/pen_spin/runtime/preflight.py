@@ -48,21 +48,6 @@ def check_clip(motion) -> list[Check]:
     return out
 
 
-def check_ctrl_dt(loaded, ctrl_dt: float) -> list[Check]:
-    """The rate the loop runs at, vs the rate the checkpoint was trained at.
-
-    ``config/control.yaml`` owns the physical loop rate and the fixed pen-spin
-    config records the training rate. They must agree at 50 Hz.
-    """
-    hz = 1.0 / ctrl_dt
-    ok = abs(loaded.ctrl_dt - ctrl_dt) < 1e-9
-    return [Check("policy.ctrl_dt", ok,
-                  f"{hz:.0f} Hz (control.yaml)" if ok else
-                  f"{hz:.0f} Hz (control.yaml) but this policy was trained at "
-                  f"{1.0 / loaded.ctrl_dt:.0f} Hz",
-                  fatal=False)]
-
-
 def check_obs(motion, loaded, *, open_loop: bool, obj_from_ref: bool) -> list[Check]:
     """Assemble one real observation and verify its width against the policy."""
     try:
@@ -93,7 +78,7 @@ def check_hand(hand) -> list[Check]:
     finite = bool(np.isfinite(lo).all() and np.isfinite(hi).all())
     ordered = bool((hi > lo).all())
     detail = f"shape {lo.shape} finite={finite} ordered={ordered}"
-    kind = "real Wuji Hand 2" if getattr(hand, "is_real", False) else "stub (--no-hardware)"
+    kind = "real WUJI Hand 2" if getattr(hand, "is_real", False) else "stub (--no-hardware)"
     return [Check("hand.driver", True, kind, fatal=False),
             Check("hand.limits", shape_ok and finite and ordered, detail)]
 
@@ -148,8 +133,7 @@ def run_all(session) -> list[Check]:
     one or run them out of order — which the assembled-by-hand list invited."""
     m = session.mode
     return (
-        check_ctrl_dt(session.loaded, session.ctrl_dt)
-        + check_clip(session.motion)
+        check_clip(session.motion)
         + check_obs(session.motion, session.loaded,
                     open_loop=m.open_loop, obj_from_ref=not m.needs_camera)
         + check_hand(session.hand)

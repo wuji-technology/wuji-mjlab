@@ -663,7 +663,7 @@ def _camera_frames(cfg):
       nW = out.stFrameInfo.nWidth
       data = string_at(out.pBufAddr, out.stFrameInfo.nFrameLen)
       bayer = np.frombuffer(data, dtype=np.uint8).reshape(nH, nW)
-      bgr = cv2.cvtColor(bayer, cv2.COLOR_BayerGB2BGR)
+      bgr = cv2.cvtColor(bayer, cv2.COLOR_BayerGR2BGR)
       gray = np.minimum(np.minimum(bgr[:, :, 0], bgr[:, :, 1]), bgr[:, :, 2])
       cam.MV_CC_FreeImageBuffer(out)
       yield gray.copy(), None

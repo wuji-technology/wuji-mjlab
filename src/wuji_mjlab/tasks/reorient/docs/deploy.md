@@ -10,19 +10,27 @@ Run all commands from the **repository root**. Hardware and printable resources 
 
 | Policy | Download | Bundle directory |
 |---|---|---|
-| Wuji Hand 1 · Reorient | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `reorient/checkpoints/hand1/` |
-| Wuji Hand 2 · Reorient | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip) | `reorient/checkpoints/hand2/` |
+| WUJI Hand 1 · Reorient | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) | `reorient/checkpoints/hand1/` |
+| WUJI Hand 2 · Reorient | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) | `reorient/checkpoints/hand2/` |
 
-Standalone, **numpy + onnxruntime** runtime for the cube-reorient policy —
-no torch/mjlab import at deploy time. One deploy tree supports **both**
-Wuji Hand generations via `--gen {1,2}`:
+Policy inference uses **numpy + onnxruntime**, with no torch/mjlab imports.
+GRU deployment additionally uses MuJoCo CPU forward kinematics to detect
+cage-drop reset events; it does not step a simulation or open a viewer.
+One deploy tree supports **both** WUJI Hand generations via `--gen {1,2}`:
 
-| | gen1 (`wuji_hand`) | gen2 (`wuji_hand2`) |
+| | gen1 (`wuji_hand`) | gen2 (glove model) |
 |---|---|---|
 | Driver | `wujihandpy` | `wuji_sdk` |
-| Hand side | right only | right only |
 
-Policy weights are distributed separately from the source repository in the asset bundle: [`wuji-mjlab` release `v2026.10.22`](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.10.22).
+Gen2 rendering and model validation use the published glove MJCF
+`mjcf/right_with_glove.xml` from the PyPI package
+[wuji-hand2-2-description](https://pypi.org/project/wuji-hand2-2-description/2026.11.26/),
+which PenSpin loads too. New Hand 2 exports must come from the 50 Hz glove task; see
+[Export ONNX](train.md#export-onnx).
+
+Policy weights are distributed separately from the source repository in the asset bundle: [`wuji-mjlab` release `v2026.12.8`](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.12.8).
+
+**WUJI Hand 2 deployment drives the hand in MIT_V2 and reads its gains and torque limits from the policy `config.json`.** A WUJI Hand 2 policy without them is rejected; use a policy from this release's asset bundle, or train and export your own with this release's code.
 
 **`--gen 1` needs the published gen1 policy — it is not committed here; see
 [Policies](#policies-not-tracked-in-git).**
@@ -35,7 +43,7 @@ Terminal 1 (vision):     cube_world_observer.py  --preview
                           publishes on ZMQ:5555 (default)
 
 Terminal 2 (play-real):  run_policy.py --gen N --hand H
-                          cube pose (default 5555) -> obs[207] -> ONNX -> action[20]
+                          cube pose (default 5555) -> obs[69*history_len] -> ONNX -> action[20]
                           -> interpolated joint targets -> hand driver
                           publishes goal quat on ZMQ:5556 (default), joints on
                           ZMQ:5557 (default)
@@ -53,6 +61,13 @@ section of `config/control.yaml`.
 Terminal 3 is optional and purely a visual mirror; the closed loop is
 terminals 1 + 2 (camera -> policy -> hand).
 
+`fast_roi` in `config/camera.yaml` and `goal.timeout_s` in
+`config/control.yaml` are defaults; adjust them for your rig, selecting
+`fast_roi` with the vision program's interactive selector (see
+[camera mounting](setup.md#52-camera-mounting)). `play-real` reads control
+settings, not camera files; it consumes the observer's
+already calibrated tag-frame pose.
+
 ## Install
 
 Single pixi environment, `reorient-deploy` (covers both generations):
@@ -61,25 +76,39 @@ Single pixi environment, `reorient-deploy` (covers both generations):
 pixi install -e reorient-deploy
 ```
 
-One dependency has a host floor, and one is not on PyPI at all:
+The environment has a host glibc floor, and one dependency is not on PyPI at all:
 
-- **`wuji_sdk` needs glibc ≥ 2.34** on the host.
+- **glibc ≥ 2.28** on the host: the widest wheel tag in `reorient-deploy` is
+  `manylinux_2_28` (`opencv-contrib-python`, `glfw`, `wujihandpy`). `wuji_sdk`
+  itself is `manylinux_2_17`.
 - **Hikvision MVS camera SDK** (`MvImport`) is a vendor install, not on PyPI.
-  Install it from https://www.hikrobotics.com (default path `/opt/MVS`;
-  override with the `MVS_PYTHON_PATH` env var if installed elsewhere). Only
-  needed for `cube_world_observer.py` / `camera_calibrate.py` (the camera
-  path) — `run_policy.py --mock` and `smoke_offline.py` don't need it.
+  Install it from https://www.hikrobotics.com. Only needed for
+  `cube_world_observer.py` / `camera_calibrate.py` (the camera
+  path) — `play-real -- --mock` doesn't need it.
+
+Per-generation prerequisites:
+
+- **WUJI Hand 2** needs firmware 3.1.0 or later on the main controller and the
+  joints, and `wuji_sdk` 2026.11.23 (pinned by the `reorient-deploy`
+  environment). Older firmware is refused at connect time; upgrade it by
+  following the
+  [WUJI Hand Upgrader guide](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade).
+- **WUJI Hand 1** reads its model from the `wuji-description` submodule, which
+  is not fetched by default. Before any `--gen 1` run, including the
+  [smoke test](#end-to-end-smoke-test-wuji-hand-1), run
+  `git submodule update --init src/wuji_mjlab/assets/robots/wuji-description`.
 
 ## Start the camera and policy
 
 The policy/hand scripts take `--gen {1,2}` (default 2)
 and `--hand right`. The camera observer (`vision`) is gen-agnostic (no `--gen`).
 
-Download and extract the [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.10.22/wuji-mjlab-v2026.10.22-assets.zip). Keep each generation's `policy.onnx` and `config.json` together in its own directory; do not mix generations. Skip the download if you already extracted the bundle during setup.
+Download and extract the [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip). Keep each generation's `policy.onnx` and `config.json` together in its own directory; do not mix generations. Skip the download if you already extracted this release's bundle during setup.
 
 ```bash
-gh release download v2026.10.22 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.10.22-assets.zip'
-unzip wuji-mjlab-v2026.10.22-assets.zip
+gh release download v2026.12.8 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.12.8-assets.zip'
+unzip wuji-mjlab-v2026.12.8-assets.zip
+mv -T wuji-mjlab-v2026.12.8-assets release-assets
 ```
 
 ### 1. Start camera observations
@@ -94,14 +123,48 @@ pixi run -e reorient-deploy vision -- --cube path/to/cube_tags.json
 
 ### 2. Start policy control
 
+WUJI Hand 2 runs only in the `wuji_sdk` MIT_V2 control mode and needs firmware
+3.1.0 or later on the main controller and the joints; see
+[Install](#install) for the upgrade guide. After connecting, `play-real`
+checks the firmware version and stops with an upgrade hint if it is older than
+3.1.0. It then switches the hand to MIT_V2, writes per-joint stiffness,
+damping and torque limits, reads every value back and powers the hand only when
+all of them match.
+
+The values come from the `config.json` next to the ONNX policy
+(`<name>.onnx.config.json`, or a plain `config.json` in the same directory).
+Each key is a list of 20 numbers in the order of that file's `joint_order`:
+
+| Key | Unit |
+|---|---|
+| `kp_nm_per_rad` | N·m/rad |
+| `kd_nm_s_per_rad` | N·m·s/rad |
+| `torque_limit_nm` | N·m |
+
+A policy that lacks any of the three keys is rejected before the driver is
+created, with a message to use a policy from this release's asset bundle or to
+train and export your own with this release's code. `--verbose`
+prints the per-joint stiffness, damping and torque limit. `--effort-limit` (in
+A) applies to WUJI Hand 1 only; passing it with `--gen 2` is an error.
+
 ```bash
 pixi run -e reorient-deploy play-real -- --gen 2 --hand right \
-  --ckpt wuji-mjlab-v2026.10.22-assets/reorient/checkpoints/hand2/policy.onnx
+  --ckpt release-assets/reorient/checkpoints/hand2/policy.onnx
 # or, no hardware:
 pixi run -e reorient-deploy play-real -- --gen 2 --hand right --mock \
-  --ckpt wuji-mjlab-v2026.10.22-assets/reorient/checkpoints/hand2/policy.onnx
+  --ckpt release-assets/reorient/checkpoints/hand2/policy.onnx
 
 ```
+
+Each run saves a per-tick log (observation, action, target, encoders, cube pose,
+goal) on exit and prints its path at startup:
+`/tmp/wuji-reorient-deploy/<YYYYMMDD>/<YYYYMMDD-HHMMSS>_<sn>_<hand>_<run>-<sha256 prefix>.npz`.
+`<sn>` is the hand's serial number (`mock` with `--mock`, `auto` when the hand is
+auto-connected), `<run>` is the directory that holds `policy.onnx`, and `<sha256 prefix>`
+is the first 8 hex digits of its SHA-256. `WUJI_REORIENT_LOG_DIR` replaces
+`/tmp/wuji-reorient-deploy`, `--log-npz PATH.npz` picks the file, and `--no-log`
+records nothing. A log is never overwritten: if the name is taken, `-2`, `-3`, …
+is appended (for a taken `--log-npz` path, `-YYYYMMDD-HHMMSS`).
 
 ### 3. Optional visual mirror
 
@@ -114,11 +177,13 @@ pixi run -e reorient-deploy render -- --gen 2 --hand right
 
 ```bash
 # home the hand (smooth ramp to the cage home pose)
-pixi run -e reorient-deploy home -- --gen 2 --hand right
+# (--ckpt defaults to deploy/reorient/policies/policy_hand{gen}_{hand}.onnx; for
+# WUJI Hand 2 the holding gains and torque limits come from that policy's config.json)
+pixi run -e reorient-deploy home -- --gen 2 --hand right --ckpt release-assets/reorient/checkpoints/hand2/policy.onnx
 
-# preflight: deps, SDKs, policy IO, (optionally) hand connectivity
-# (--ckpt is required — it validates the exact ONNX you'll deploy)
-pixi run -e reorient-deploy check -- --gen 2 --hand right --ckpt wuji-mjlab-v2026.10.22-assets/reorient/checkpoints/hand2/policy.onnx
+# offline preflight: deps, SDKs, policy IO; WUJI Hand 2 also checks the three gain fields
+# (--ckpt is required — it validates the exact ONNX you'll deploy; check never connects to the hand)
+pixi run -e reorient-deploy check -- --gen 2 --hand right --ckpt release-assets/reorient/checkpoints/hand2/policy.onnx
 ```
 
 Additional tools under `tools/`: `camera_calibrate.py` /
@@ -128,10 +193,12 @@ the MVS SDK and a connected camera).
 
 ## Policies (not tracked in git)
 
-Both the `*.onnx` weights and their `*.onnx.config.json` sidecar (ctrl_dt,
-action_scale, ema_alpha, ...) are untracked (gitignored repo-wide) — the
-exporter writes the config next to the `.onnx`, so it always travels with the
-weights and never needs to live in-tree. For checkpoint export, see [Export ONNX](train.md#export-onnx).
+For checkpoint export, see [Export ONNX](train.md#export-onnx).
+
+For WUJI Hand 2, the `config.json` must also carry the three gain fields
+`kp_nm_per_rad`, `kd_nm_s_per_rad` and `torque_limit_nm` (see
+[Start policy control](#2-start-policy-control)); `play-real`, `home` and
+`check` reject a Hand 2 policy without them.
 
 `run_policy.py` resolves the default
 checkpoint path as `policies/policy_hand{gen}_{hand}.onnx` and reads the config
@@ -141,28 +208,120 @@ the same dir). So either drop the exported `.onnx` + config into
 holds both — e.g. a training run's log dir:
 
 ```bash
+mkdir -p deploy/reorient/policies
 pixi run -e reorient-deploy play-real -- --gen 2 --hand right \
     --ckpt "logs/rsl_rl/wuji_reorient_hand2/<run>/policy.onnx"
 ```
 
-The bundle includes the Wuji Hand 1 policy with identity metadata already embedded; no stamping step is required. Keep the camera observer running and select the Wuji Hand 1 model:
+The bundle includes the WUJI Hand 1 policy with identity metadata already embedded; no stamping step is required. Keep the camera observer running and select the WUJI Hand 1 model:
 
 ```bash
 pixi run -e reorient-deploy play-real -- --gen 1 --hand right \
-    --ckpt wuji-mjlab-v2026.10.22-assets/reorient/checkpoints/hand1/policy.onnx
+    --ckpt release-assets/reorient/checkpoints/hand1/policy.onnx
 ```
 
-For hardware assembly and calibration, see [Setup](setup.md). For the Wuji Hand 1 end-to-end checks, continue with the [smoke test below](#end-to-end-smoke-test-wuji-hand-1).
+### GRU protocol: carry memory across goals, reset at episode boundaries
 
-## End-to-end smoke test (Wuji Hand 1)
+Keep the exported configuration beside its ONNX model. MLP configurations
+omit `recurrent` and retain their single-input/single-output graph.
+Actor-only GRU configurations include this exact dictionary:
+
+```json
+{
+  "history_len": 1,
+  "episode_length_s": 50.0,
+  "recurrent": {
+    "rnn_type": "gru",
+    "hidden_size": 256,
+    "num_layers": 1,
+    "input_name": "h_in",
+    "output_name": "h_out"
+  }
+}
+```
+
+This is the recurrent portion of the sidecar, not a replacement for its
+identity and control settings. Positive integer `hidden_size` and
+`num_layers` are supported; recurrent types other than GRU are rejected.
+
+| Tensor | Direction | Shape for the configuration above | Type |
+|---|---|---|---|
+| `obs` | input | `[1, 69]` | float32 |
+| `h_in` | input | `[1, 1, 256]` | float32 |
+| `actions` | output | `[1, 20]` | float32 |
+| `h_out` | output | `[1, 1, 256]` | float32 |
+
+In general, hidden shape is `[num_layers, 1, hidden_size]` and observation
+width is `69 * history_len`. The runtime validates every recurrent graph
+input/output name, type and shape before controlling the hand. The offline
+`check -- --ckpt ...` command reports the configured history, actual graph
+IO, recurrent type, layers, size, and `h_in->h_out` mapping; it never connects
+to hardware.
+
+Each [ONNXPolicy](../../../../../deploy/reorient/wuji_reorient_deploy/onnx_policy.py)
+instance owns a zero-initialized float32 hidden state. Every call feeds the
+previous `h_out` as `h_in`. `policy.reset()` clears that state and is a no-op
+for MLP policies. Returned actions remain float64 for both policy types.
+
+The [control loop](../../../../../deploy/reorient/scripts/run_policy.py)
+applies these boundaries:
+
+| Event | Hidden state | Existing control behavior |
+|---|---|---|
+| Start after `driver.home()`; manual restart | zero; restart episode step count | Start a new control run |
+| Ctrl+C / manual interruption and re-home | zero before re-home | Home, disable and exit |
+| Tracking stale beyond `--cube-timeout`, or never received | zero | Stop and disable; no automatic resume |
+| Temporary held pose within the age limit | carry and advance every control tick | Continue with the latest accepted pose |
+| Goal success, post-goal rest, or ordinary goal switch | carry | Only the goal changes |
+| Per-goal timeout | carry | Only the goal changes; no scene reset |
+| Training episode duration reached (`episode_length_s`) | zero; restart episode step count | No physical home or goal change |
+| Cage-drop counter at/above its threshold | zero and restart episode step count before each inference while above threshold | No new homing, re-grasp, or driver action |
+| Fault, exception, or any other exit after policy loading | zero in `finally` | Disable an opened driver |
+
+The cage is a palm-frame axis-aligned box around the current palm and
+finger link1–link4 body origins, computed from measured encoders with the
+repository's robot model. The tracked cube center is transformed from the
+wrist-tag frame into that same palm frame. Bounds use a 0.01 m margin,
+except the positive palm-normal bound uses 0.03 m. The counter increases by
+1 outside the box and decreases by 0.5 inside it, clamped to zero and a
+generation-specific cap. Hand2 uses palm axis Y, threshold 25 and cap 37.5;
+Hand1 uses palm axis X, threshold 10 and cap 15. These match the current
+[cage computation](../mdp/cage.py),
+[body selection](../reorient_terms.py), and
+[Hand2 overrides](../config/wuji_hand2/env_cfgs.py); they are not a world-Z
+drop heuristic. This detection runs only for recurrent policies. It depends
+on calibrated tag poses and the nominal robot kinematics, and does not
+automatically recover a dropped cube.
+
+Recurrent control requires a positive finite `episode_length_s` from the
+training configuration; a missing/invalid value is rejected. The exported
+Hand2 run uses 50.0 s. The runner counts control ticks and resets hidden
+before the next inference after `ceil(episode_length_s / ctrl_dt)` steps.
+This timer is independent of per-goal timeouts and restarts on home or
+cage-drop resets.
+
+Training clears recurrent state on episode termination, not on successful
+goal changes. Deployment's per-goal timeout only changes the goal, whereas
+the existing simulation evaluation timeout resets the scene and therefore
+clears hidden state. An external caller that resets an episode/scene must
+also call `policy.reset()`; a goal-only change must not.
+
+For hardware assembly and calibration, see [Setup](setup.md). For the WUJI Hand 1 end-to-end checks, continue with the [smoke test below](#end-to-end-smoke-test-wuji-hand-1).
+
+## End-to-end smoke test (WUJI Hand 1)
 
 You now have a calibrated rig. Walk these five checkpoints in order; if
 any fails, jump back to the indicated section before continuing.
 
+WUJI Hand 1 reads its model from the `wuji-description` submodule, which is not
+fetched by default. Run
+`git submodule update --init src/wuji_mjlab/assets/robots/wuji-description`
+once before starting.
+
 ### 1. Home the hand
 
 `pixi run -e reorient-deploy home -- --gen 1 --hand right` — smooth ramp. It
-prints `[home_check] gen=1 hand=right kp=5.0 kd=0.1 effort=0.5A — homing to default pose…`,
+prints `[home_check] gen=1 hand=right effort=0.5A — homing to default pose…`,
 then `[home_check] holding at default pose. Ctrl+C to disable & exit.` The
 script holds the default pose until Ctrl+C; visually confirm all 20 joints
 are within ±2° of home. Finger stutter or hard stop → unplug and re-plug
@@ -230,21 +389,18 @@ Press Ctrl+C or close the viewer to exit.
 
 ### 5. Run the closed-loop policy
 
-The bundled Wuji Hand 1 model already contains identity metadata. Run it with its companion configuration:
+The bundled WUJI Hand 1 model already contains identity metadata. Run it with its companion configuration:
 
 ```bash
 pixi run -e reorient-deploy play-real -- --gen 1 --hand right \
-    --ckpt wuji-mjlab-v2026.10.22-assets/reorient/checkpoints/hand1/policy.onnx
+    --ckpt release-assets/reorient/checkpoints/hand1/policy.onnx
 ```
 
 Expected: the ONNX policy loads and prints its sidecar config; the hand
 homes via `driver.home()`. On real hardware (without `--mock`), press
 ENTER at the safety prompt before the policy takes control. The optional
 mirror viewer is the separate `render_viewer.py` process from the
-[visual cube-pose check](#4-visual-cube-pose-check); `play-real` does not open a viewer. During control, it prints
-`[run_policy] cube↔goal err=…°  cube_pos_tag=…  cube_msgs=…  reached=N timedout=N`
-every 5 seconds and `[run_policy] temp: …` every 10 seconds when the
-driver returns temperature data.
+[visual cube-pose check](#4-visual-cube-pose-check); `play-real` does not open a viewer.
 
 If the policy diverges immediately, see the [troubleshooting matrix](#troubleshooting-matrix).
 
@@ -257,7 +413,9 @@ If the policy diverges immediately, see the [troubleshooting matrix](#troublesho
 | `World Sampling` bar never fills | Wrist tag small/blurry | Re-position so the wrist tag is ≥ 80 px wide; refocus |
 | Cube observer drops cube frequently | Reprojection-error gate firing | Re-do [intrinsics calibration](setup.md#6-camera-intrinsics-calibration); verify `cube_tags.json` face mapping with the [visual cube-pose check](#4-visual-cube-pose-check) |
 | Policy diverges on first step | Tag orientation mismatch found by the [visual cube-pose check](#4-visual-cube-pose-check) | Fix `cube_tags.json::face_rotations` or re-stick the offending face tag |
-| Hand judders during rollout | Control-path tuning | `ctrl_dt` comes only from the ONNX sidecar; verify it and `control.yaml::control.servo_hz` independently. For gen1, the low-pass cutoff is `hand1.py`'s `lowpass_cutoff` default (3.0 Hz), with no YAML/CLI setting; gen2 uses `wuji_sdk` MIT impedance and has no such low-pass. |
+| Hand judders during rollout | Control-path tuning | `ctrl_dt` comes only from the ONNX sidecar; verify it and `control.yaml::control.servo_hz` independently. For gen1, the low-pass cutoff is `hand1.py`'s `lowpass_cutoff` default (3.0 Hz), with no YAML/CLI setting; gen2 runs in `wuji_sdk` MIT_V2 and has no such low-pass. |
 | Hand stays at the default pose in `render_viewer`; status shows `joints=NO` | No process is publishing joint states on ZMQ:5557 | Start `play-real`; the configured port is `control.yaml::zmq.joint_port` |
+| WUJI Hand 2 stops at connect with a firmware error | Firmware older than 3.1.0 | Upgrade with the [WUJI Hand Upgrader guide](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade) |
+| WUJI Hand 2 policy rejected for lacking gain fields | The policy's `config.json` has no `kp_nm_per_rad` / `kd_nm_s_per_rad` / `torque_limit_nm` | Use a policy from this release's asset bundle, or train and export your own with this release's code |
 
 ---

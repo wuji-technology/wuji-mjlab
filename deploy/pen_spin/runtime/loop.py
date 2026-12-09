@@ -39,9 +39,11 @@ def _event(msg: str) -> None:
 
 # Two absolute timing values come from config/control.yaml's timing block:
 #   jv_lowpass_cutoff_hz  The hand exposes no velocity API, so velocity is
-#       finite-differenced from position and smoothed; training saw exact qvel.
+#       finite-differenced from position and smoothed; training applies the same
+#       filter (JointVelFiniteDifference in tasks/pen_spin/mdp/observations.py),
+#       so the two cutoffs must match.
 #       The corner sits above the loop's Nyquist frequency, so the filter is
-#       near-passthrough (measured alphas in config/control.yaml).
+#       near-passthrough.
 #   idle_viewer_hz  Viewer refresh while paused; not a control rate.
 
 #   ENTER  ──▶ one step towards POLICY:  FROZEN ─▶ HOLD ─▶ POLICY
