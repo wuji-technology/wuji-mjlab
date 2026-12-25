@@ -11,6 +11,7 @@ __all__ = [
   "adaptive_episode_curriculum",
   "get_curriculum_value",
   "get_linear_progress",
+  "linear_progress_curriculum",
   "reorient_success_curriculum",
   "resolve_env_ids",
 ]
@@ -35,6 +36,16 @@ def get_linear_progress(
   if step >= rampup:
     return 1.0
   return float((step - warmup) / max(rampup - warmup, 1.0))
+
+
+def linear_progress_curriculum(
+  env,
+  env_ids,
+  warmup_frac: float = 0.05,
+  rampup_frac: float = 0.25,
+) -> float:
+  del env_ids
+  return get_linear_progress(env, warmup_frac=warmup_frac, rampup_frac=rampup_frac)
 
 
 def reorient_success_curriculum(

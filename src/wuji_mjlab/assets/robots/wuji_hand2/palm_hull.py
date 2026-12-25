@@ -7,7 +7,11 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
-from wuji_mjlab.assets.robots.wuji_hand2.description import hand2_palm_cover_bodies
+from wuji_mjlab.assets.robots.wuji_hand2.description import (
+  HAND2_HARDWARE_CONTYPE,
+  hand2_hardware_conaffinity,
+  hand2_palm_cover_bodies,
+)
 
 
 def _world_vertices(model, data, geom_id: int) -> np.ndarray:
@@ -44,8 +48,8 @@ def merge_hand2_palm_cover_hull(
     name=f"{hand_side}_palm_cover_hull_col",
     type=mujoco.mjtGeom.mjGEOM_MESH,
     meshname=mesh.name,
-    contype=1,
-    conaffinity=1,
+    contype=HAND2_HARDWARE_CONTYPE,
+    conaffinity=hand2_hardware_conaffinity(hand_side),
     group=3,
     density=0,
   )

@@ -2,18 +2,17 @@
 # Copyright 2026 Wuji Technology Co., Ltd.
 """The control loop — the only code that runs every tick.
 
-The control itself is three pure pieces, checkable without a hand, a viewer, or
+The control itself is two pure pieces, checkable without a hand, a viewer, or
 a camera stream:
 
-    LowPass       finite-difference velocity smoothing
     ActionMap     raw policy output -> joint target (residual, clip, EMA)
     tick()        one full observe->infer->command step
 
 Three states: (1) waiting — hand frozen until the operator commits,
 (2) hold — the policy runs on the clip's first frame, clip clock stopped,
 (3) policy — the policy runs and the clip plays.
-Starting inference resets the EMA and velocity filter; hold -> policy keeps
-both, because that hand-over is part of what the policy was trained on.
+Starting inference resets the action EMA; hold -> policy keeps it, because that
+hand-over is part of what the policy was trained on.
 """
 
 from __future__ import annotations
@@ -37,14 +36,6 @@ def _event(msg: str) -> None:
     print(msg, flush=True)
     _log.info(" ".join(msg.split()))
 
-# Two absolute timing values come from config/control.yaml's timing block:
-#   jv_lowpass_cutoff_hz  The hand exposes no velocity API, so velocity is
-#       finite-differenced from position and smoothed; training applies the same
-#       filter (JointVelFiniteDifference in tasks/pen_spin/mdp/observations.py),
-#       so the two cutoffs must match.
-#       The corner sits above the loop's Nyquist frequency, so the filter is
-#       near-passthrough.
-#   idle_viewer_hz  Viewer refresh while paused; not a control rate.
 
 #   ENTER  ──▶ one step towards POLICY:  FROZEN ─▶ HOLD ─▶ POLICY
 #   r      ──▶ reset, hand opens
@@ -74,30 +65,6 @@ def placement_error(live_pose: np.ndarray, ref_pose: np.ndarray) -> tuple[float,
     ref_shaft = quat_apply(ref_pose[3:], _SHAFT_AXIS)
     cosine = np.clip(live_shaft @ ref_shaft / (np.linalg.norm(live_shaft) * np.linalg.norm(ref_shaft)), -1.0, 1.0)
     return float(np.linalg.norm(live_pose[:3] - ref_pose[:3])), float(np.degrees(np.arccos(cosine)))
-
-
-class LowPass:
-    """Per-channel 1st-order IIR: y = a*x + (1-a)*y, a = dt/(dt + 1/(2*pi*fc))."""
-
-    def __init__(self, dim: int, cutoff_hz: float, dt: float):
-        if cutoff_hz <= 0.0 or dt <= 0.0:
-            raise ValueError(f"cutoff and dt must be positive, got {cutoff_hz}, {dt}")
-        rc = 1.0 / (2.0 * np.pi * cutoff_hz)
-        self._alpha = dt / (dt + rc)
-        self._dim = dim
-        self._y: np.ndarray | None = None
-
-    def reset(self, value: np.ndarray | None = None) -> None:
-        self._y = (np.zeros(self._dim, dtype=np.float32) if value is None
-                   else value.astype(np.float32).copy())
-
-    def update(self, x: np.ndarray) -> np.ndarray:
-        x = np.asarray(x, dtype=np.float32)
-        if self._y is None:
-            self._y = x.copy()
-        else:
-            self._y = self._alpha * x + (1.0 - self._alpha) * self._y
-        return self._y.copy()
 
 
 @dataclass
@@ -171,7 +138,6 @@ class ControlLoop:
         self.idle_dt = 1.0 / timing["idle_viewer_hz"]
         self.action = ActionMap(loaded.action_scale, loaded.clip_lo,
                                 loaded.clip_hi, loaded.alpha)
-        self.jv = LowPass(ACTION_DIM, timing["jv_lowpass_cutoff_hz"], self.ctrl_dt)
         # Age of the pen sample the last tick used; telemetry for the status line.
         self.obj_age_s: float | None = None
 
@@ -179,21 +145,19 @@ class ControlLoop:
                                   np.asarray(self.hand.read_joint_upper_limit()))
         self.state = FROZEN
         self.last_raw = np.zeros(ACTION_DIM, dtype=np.float32)
-        self.prev_qpos = np.zeros(ACTION_DIM, dtype=np.float32)
         self.step_count = 0
-        self.prev_time: float | None = None
         # Which reference frame the idle viewer shows. 0 before the run starts;
         # the last executed frame if we ever pause mid-clip.
         self.idle_frame = 0
 
     # ----- state ------------------------------------------------------------
 
-    def enter_state(self, state: str, qpos: np.ndarray) -> None:
+    def enter_state(self, state: str) -> None:
         """Go to ``state``. Idempotent — re-pressing a key changes nothing.
 
-        Clears the EMA and the velocity filter on every real change, so entering
-        or leaving inference cannot inject a step into either. HOLD -> POLICY is
-        the exception: inference is already running, and only the clip starts.
+        Clears the action EMA on every real change, so entering or leaving
+        inference cannot inject a step. HOLD -> POLICY is the exception:
+        inference is already running, and only the clip starts.
         """
         if state not in (FROZEN, HOLD, POLICY):
             raise ValueError(f"unsupported control state: {state!r}")
@@ -204,10 +168,7 @@ class ControlLoop:
         if started_clip:
             return
         self.action.reset()
-        self.jv.reset(np.zeros(ACTION_DIM, dtype=np.float32))
-        self.prev_qpos = np.asarray(qpos, dtype=np.float32).copy()
         self.last_raw = np.zeros(ACTION_DIM, dtype=np.float32)
-        self.prev_time = None
 
     # ----- one tick ---------------------------------------------------------
 
@@ -233,10 +194,7 @@ class ControlLoop:
         # 2. joint state from the SDK's cached upstream — never a bus round-trip
         #    in the hot path (15-30 ms blocking vs sub-ms cache hit).
         qpos = np.asarray(ctrl.get_joint_actual_position()).flatten().astype(np.float32)
-        dt = self.ctrl_dt if self.prev_time is None else max(now - self.prev_time, 1e-6)
-        jv = self.jv.update((qpos - self.prev_qpos) / dt)
-        self.prev_time = now
-        self.prev_qpos = qpos
+        jv = np.asarray(ctrl.get_joint_actual_velocity()).flatten().astype(np.float32)
 
         # 3. advance the clip clock (HOLD stays on the first frame) and assemble
         #    the observation
@@ -320,7 +278,7 @@ class ControlLoop:
             residual=np.zeros(ACTION_DIM, dtype=np.float32),
             actual=qpos,
             obj_local=live,
-        ), self.motion)
+        ), self.motion, aligning=(self.state == FROZEN))
         time.sleep(dt)
 
     # ----- driver -----------------------------------------------------------
@@ -333,9 +291,6 @@ class ControlLoop:
         waits for Enter: the first starts the policy on the held first frame
         (HOLD), the second starts the clip.
         """
-        self.prev_qpos = np.asarray(
-            ctrl.get_joint_actual_position()).flatten().astype(np.float32)
-        self.jv.reset(np.zeros(ACTION_DIM, dtype=np.float32))
         self.motion.start(now=time.perf_counter())
         # A headless run (piped stdin, no window) has nobody to press a key, and
         # holding in FROZEN there would hang.
@@ -344,7 +299,7 @@ class ControlLoop:
         # in FROZEN and HOLD back off it.
         clip_stopped_since = time.perf_counter()
         if not watched:
-            self.enter_state(POLICY, self.prev_qpos)
+            self.enter_state(POLICY)
             clip_stopped_since = None
         last_print = time.perf_counter()
 
@@ -368,9 +323,7 @@ class ControlLoop:
                     if clip_stopped_since is not None and want != HOLD:   # the clip starts
                         self.motion.shift_clock(time.perf_counter() - clip_stopped_since)
                         clip_stopped_since = None
-                    self.enter_state(
-                        want,
-                        np.asarray(ctrl.get_joint_actual_position()).flatten())
+                    self.enter_state(want)
                     _event("\n  [Enter]"
                            f" -> {self.state}"
                            + ("   (policy is holding the first frame; press Enter again to start motion)" if want == HOLD else ""))

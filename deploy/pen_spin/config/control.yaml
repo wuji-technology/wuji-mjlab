@@ -3,4 +3,3 @@
 timing:
   servo_hz: 1000.0
   idle_viewer_hz: 30.0
-  jv_lowpass_cutoff_hz: 100.0

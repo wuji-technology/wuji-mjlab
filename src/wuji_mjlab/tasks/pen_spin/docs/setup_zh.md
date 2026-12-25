@@ -6,7 +6,7 @@
 
 | 资源 | 获取位置 |
 | --- | --- |
-| 两种笔身、端部与完整装配 STEP | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) · `pen_spin/hardware/` |
+| 两种笔身、端部与完整装配 STEP | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip) · `pen_spin/hardware/` |
 | 打印工程与装配 CAD | `pen_spin/hardware/` 下的 `pen_heads.3mf`、`pen_shafts.3mf`、`pen_assembly.step` |
 | WUJI Hand 2 共享工装 | 同一资源包的 `hardware/hand2/` |
 | 笔标签配置 | [pen_tags.json](../../../../../deploy/pen_spin/config/pen_tags.json) |
@@ -32,11 +32,12 @@
 
 ```bash
 pixi install -e pen-spin-deploy
+pixi run -e pen-spin-deploy python -c "import cv2, zmq, mujoco, onnxruntime, wuji_sdk; print(cv2.__version__)"
 ```
 
-WUJI Hand 2 的主控与关节固件必须为 3.1.0 或更高，升级见[升级说明](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade)。部署环境钉住 `wuji_sdk` 2026.11.23。
+WUJI Hand 2 的主控与关节固件最低为 3.1.0+，推荐升级至 3.3.1（`3.3.0+`），升级见[升级说明](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade)。部署环境钉住 `wuji_sdk` 2026.12.21。
 
-工业相机需要厂商的 MVS SDK。安装及环境变量设置可参照[相机 SDK 安装说明](../../reorient/docs/setup_zh.md#22-hikrobot-mvs-sdk)，具体步骤以所安装版本自带的说明为准。相机配置见 [`camera.yaml`](../../../../../deploy/pen_spin/config/camera.yaml)，策略控制配置见 [`control.yaml`](../../../../../deploy/pen_spin/config/control.yaml)。
+工业相机需要厂商的 MVS SDK。安装及环境变量设置可参照[相机 SDK 安装说明](../../reorient/docs/setup_zh.md#22-hikrobot-mvs-sdk)，具体步骤以所安装版本自带的说明为准。相机配置见 [`camera.yaml`](../../../../../deploy/pen_spin/config/camera.yaml)，控制循环与预览时序设置（`timing`）见 [`control.yaml`](../../../../../deploy/pen_spin/config/control.yaml)。
 
 ## 3. 标签笔
 
@@ -46,7 +47,7 @@ WUJI Hand 2 的主控与关节固件必须为 3.1.0 或更高，升级见[升级
   <img src="images/pen-body-friction-options.webp" width="480" alt="左侧为环纹笔身，中间为缠胶带的笔身，右侧为交叉螺旋纹笔身" />
 </p>
 
-每支笔使用一种笔身和两个不同的端部方柱。完整装配长 **250 mm**；独立笔杆长 **238 mm**，装配后外露段长 **178 mm**；两个端部方柱均为 **18 × 18 × 36 mm**。带凸纹笔身的外包直径约为 **16.9 mm**，区别于跟踪模型使用的光滑杆芯直径。
+每支笔使用一种笔身和两个不同的端部方柱。完整装配长 **250 mm**；独立笔杆长 **238 mm**，装配后外露段长 **178 mm**；两个端部方柱均为 **18 × 18 × 36 mm**。带凸纹笔身的外包直径约为 **16.9 mm**，区别于跟踪模型使用的光滑杆芯直径（14.9 mm）。
 
 资源包 `pen_spin/hardware/` 下的文件对应关系：
 

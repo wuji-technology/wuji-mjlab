@@ -11,7 +11,7 @@ wuji-mjlab installs through [pixi](https://pixi.sh), which resolves the full CUD
 
 ## Requirements
 
-- Linux x86_64
+- Linux x86_64 (glibc ≥ 2.34, e.g. Ubuntu 22.04+)
 - NVIDIA GPU with CUDA 12.8 (Blackwell sm_120 / RTX 50-series supported)
 - [pixi](https://pixi.sh) ≥ 0.72
 
@@ -27,7 +27,7 @@ cd wuji-mjlab
 pixi install
 ```
 
-This produces a `default` environment for training and evaluation. The WUJI Hand 2 models come from the PyPI package [wuji-hand2-2-description 2026.11.26](https://pypi.org/project/wuji-hand2-2-description/2026.11.26/), installed by `pixi install`. The WUJI Hand 1 model lives in the `src/wuji_mjlab/assets/robots/wuji-description` submodule, which is not fetched by default. Before training, deploying or testing WUJI Hand 1, fetch it:
+This produces a `default` environment for training and evaluation. The WUJI Hand 2 models come from the PyPI package [wuji-hand2-2-description 2026.12.21](https://pypi.org/project/wuji-hand2-2-description/2026.12.21/), installed by `pixi install`. The WUJI Hand 1 model lives in the `src/wuji_mjlab/assets/robots/wuji-description` submodule, which is not fetched by default. Before training, deploying or testing WUJI Hand 1, fetch it:
 
 ```bash
 git submodule update --init src/wuji_mjlab/assets/robots/wuji-description

@@ -8,6 +8,7 @@ import warnings
 from pathlib import Path
 
 import mujoco
+import numpy as np
 
 from lib.hand2_model import description, load_hand_spec
 
@@ -63,11 +64,159 @@ def _attach(
 GHOST_RGBA = (0.2, 0.6, 1.0, 0.3)
 
 
-def build(*, ghost: bool = False) -> mujoco.MjModel:
+VIEWER_CAM_LOOKAT_OFFSET = (-0.02, 0.0, 0.02)
+VIEWER_CAM_DISTANCE = 0.46
+VIEWER_CAM_AZIMUTH = -53.5
+VIEWER_CAM_ELEVATION = -19.5
+_HQ_CHECKER_RGB1 = (0.960, 0.965, 0.972)
+_HQ_CHECKER_RGB2 = (0.875, 0.888, 0.905)
+_HQ_CHECKER_MARKRGB = (0.830, 0.845, 0.868)
+_HQ_HEADLIGHT_AMBIENT = (0.35, 0.35, 0.36)
+_HQ_HEADLIGHT_DIFFUSE = (0.16, 0.16, 0.16)
+_HQ_HEADLIGHT_SPECULAR = (0.17, 0.18, 0.19)
+_HQ_HEMISPHERE_LIGHTS = (
+    (46.0, 148.0, (0.34, 0.34, 0.34), (0.20, 0.21, 0.22), True),
+    (38.0, 48.0, (0.06, 0.06, 0.06), (0.15, 0.16, 0.17), False),
+    (40.0, -45.0, (0.04, 0.04, 0.04), (0.13, 0.14, 0.15), False),
+    (40.0, -135.0, (0.04, 0.04, 0.04), (0.14, 0.15, 0.16), False),
+    (80.0, 95.0, (0.05, 0.05, 0.05), (0.20, 0.21, 0.23), False),
+    (82.0, 152.0, (0.05, 0.05, 0.05), (0.22, 0.23, 0.25), False),
+    (82.0, 26.0, (0.05, 0.05, 0.05), (0.20, 0.21, 0.23), False),
+    (78.0, -145.0, (0.04, 0.04, 0.04), (0.17, 0.18, 0.19), False),
+    (76.0, -75.0, (0.05, 0.05, 0.05), (0.17, 0.18, 0.19), False),
+    (136.0, 138.0, (0.03, 0.03, 0.04), (0.34, 0.36, 0.39), False),
+    (134.0, 92.0, (0.03, 0.03, 0.04), (0.30, 0.32, 0.35), False),
+    (136.0, 42.0, (0.03, 0.03, 0.04), (0.32, 0.34, 0.37), False),
+    (130.0, -155.0, (0.02, 0.02, 0.03), (0.22, 0.23, 0.25), False),
+    (130.0, -25.0, (0.02, 0.02, 0.03), (0.22, 0.23, 0.25), False),
+)
+
+
+def _hemisphere_light_dir(
+    azimuth_deg: float, elevation_deg: float, theta_deg: float, phi_deg: float
+) -> np.ndarray:
+    az = np.radians(azimuth_deg)
+    el = np.radians(elevation_deg)
+    fwd = np.array(
+        [np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)], dtype=np.float64
+    )
+    v_to_cam = -fwd
+    right = np.array([np.sin(az), -np.cos(az), 0.0], dtype=np.float64)
+    up = np.cross(right, fwd)
+    up /= max(np.linalg.norm(up), 1e-8)
+    th = np.radians(theta_deg)
+    ph = np.radians(phi_deg)
+    l_vec = np.cos(th) * v_to_cam + np.sin(th) * (np.cos(ph) * right + np.sin(ph) * up)
+    l_vec /= max(np.linalg.norm(l_vec), 1e-8)
+    return -l_vec
+
+
+def _lit_floor_horizon(azimuth_deg: float, elevation_deg: float) -> np.ndarray:
+    az = np.radians(azimuth_deg)
+    el = np.radians(elevation_deg)
+    v_to_cam = -np.array(
+        [np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)], dtype=np.float64
+    )
+    e_z = np.array(_HQ_HEADLIGHT_AMBIENT, dtype=np.float64) + np.array(
+        _HQ_HEADLIGHT_DIFFUSE, dtype=np.float64
+    ) * max(0.0, float(v_to_cam[2]))
+    for theta, phi, diffuse, _spec, _shadow in _HQ_HEMISPHERE_LIGHTS:
+        ldir = _hemisphere_light_dir(azimuth_deg, elevation_deg, theta, phi)
+        e_z += np.array(diffuse, dtype=np.float64) * max(0.0, float(-ldir[2]))
+    mean_albedo = (
+        0.47 * np.array(_HQ_CHECKER_RGB1)
+        + 0.47 * np.array(_HQ_CHECKER_RGB2)
+        + 0.06 * np.array(_HQ_CHECKER_MARKRGB)
+    )
+    return np.clip(mean_albedo * e_z, 0.0, 1.0)
+
+
+def _apply_hq_render(world: mujoco.MjSpec) -> None:
+    lit_horizon = _lit_floor_horizon(VIEWER_CAM_AZIMUTH, VIEWER_CAM_ELEVATION)
+    lift = np.array([0.035, 0.035, 0.035])
+    world.visual.quality.shadowsize = 8192
+    world.visual.quality.offsamples = 4
+    world.visual.map.haze = 0.38
+    world.visual.map.shadowclip = 5.0
+    world.visual.map.fogstart = 1.8
+    world.visual.map.fogend = 5.0
+    world.visual.rgba.haze = [*lit_horizon.tolist(), 1.0]
+    world.visual.rgba.fog = [*lit_horizon.tolist(), 1.0]
+    world.visual.headlight.ambient = list(_HQ_HEADLIGHT_AMBIENT)
+    world.visual.headlight.diffuse = list(_HQ_HEADLIGHT_DIFFUSE)
+    world.visual.headlight.specular = list(_HQ_HEADLIGHT_SPECULAR)
+
+    for tex in world.textures:
+        if tex.type == mujoco.mjtTexture.mjTEXTURE_SKYBOX:
+            tex.rgb1 = np.clip(lit_horizon + lift, 0.0, 1.0).tolist()
+            tex.rgb2 = np.clip(lit_horizon - lift, 0.0, 1.0).tolist()
+        elif tex.name == "groundplane":
+            tex.rgb1 = list(_HQ_CHECKER_RGB1)
+            tex.rgb2 = list(_HQ_CHECKER_RGB2)
+            tex.markrgb = list(_HQ_CHECKER_MARKRGB)
+
+    for mat in world.materials:
+        if mat.name == "groundplane":
+            mat.texuniform = True
+            mat.texrepeat = [14, 14]
+            mat.reflectance = 0.0
+            mat.specular = 0.03
+            mat.shininess = 0.15
+
+    debug_geoms = {
+        "tag100_x",
+        "tag100_y",
+        "tag100_z",
+        "palm_frame_x",
+        "palm_frame_y",
+        "palm_frame_z",
+    }
+    debug_sites = {"wuji_mount_frame", "tag100_frame", "palm_frame"}
+    for body in world.bodies:
+        for site in body.sites:
+            if site.name in debug_sites:
+                site.group = 3
+        for geom in body.geoms:
+            if geom.name == "floor":
+                geom.pos = [0.0, 0.0, -0.20]
+                geom.size = [0.0, 0.0, 0.05]
+                geom.contype = 0
+                geom.conaffinity = 0
+                continue
+            if geom.name in debug_geoms:
+                geom.group = 3
+                continue
+            if (geom.contype or geom.conaffinity) and body.name != "cube":
+                geom.group = 3
+            elif body.name.startswith("ghost_"):
+                if "_finger" in body.name:
+                    geom.rgba = [0.55, 0.58, 0.62, 0.10]
+                else:
+                    geom.group = 3
+
+    for light in list(world.lights):
+        world.delete(light)
+
+    wb = world.worldbody
+    focus_center = np.array(PALM_MOUNT_POS, dtype=np.float64)
+    for theta, phi, diffuse, specular, castshadow in _HQ_HEMISPHERE_LIGHTS:
+        ldir = _hemisphere_light_dir(VIEWER_CAM_AZIMUTH, VIEWER_CAM_ELEVATION, theta, phi)
+        wb.add_light(
+            pos=(focus_center - 1.2 * ldir).tolist(),
+            dir=ldir.tolist(),
+            type=mujoco.mjtLightType.mjLIGHT_DIRECTIONAL,
+            diffuse=list(diffuse),
+            specular=list(specular),
+            castshadow=castshadow,
+        )
+
+
+def build(*, ghost: bool = False, hq_render: bool = False) -> mujoco.MjModel:
     """Compose and compile the deployment viewer scene.
 
     Args:
         ghost: Add a translucent, non-colliding reference hand.
+        hq_render: Apply studio lighting and neutral silver-grey ground.
 
     Returns:
         The compiled model for pose visualization."""
@@ -85,6 +234,8 @@ def build(*, ghost: bool = False) -> mujoco.MjModel:
 
     _rebuild_keyframes(world, authored_keys, ghost=ghost)
     _add_palm_frame_viz(world)
+    if hq_render:
+        _apply_hq_render(world)
     return world.compile()
 
 

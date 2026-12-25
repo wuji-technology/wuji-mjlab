@@ -573,6 +573,10 @@ def build_reorient_rewards(
       func=mdp.ActionHighFreqPenalty,
       weight=0.0,
     ),
+    "target_rate": RewardTermCfg(
+      func=mdp.ProcessedActionRatePenalty,
+      weight=0.0,
+    ),
     "torque": RewardTermCfg(
       func=mdp.torque_penalty,
       weight=-24.0,
@@ -666,6 +670,7 @@ def build_reorient_metrics(
   return {
     "action_delta_rms": MetricsTermCfg(func=mdp.action_delta_rms),
     "action_jerk_rms": MetricsTermCfg(func=mdp.action_jerk_rms),
+    "target_delta_abs_mean": MetricsTermCfg(func=mdp.target_delta_abs_mean),
     "cage_escape_frequency": MetricsTermCfg(func=mdp.cage_escape_frequency),
     "fingertip_contact_count": MetricsTermCfg(
       func=mdp.FingertipContactCount,

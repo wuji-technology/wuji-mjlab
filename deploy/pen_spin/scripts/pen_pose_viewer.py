@@ -15,11 +15,16 @@ import time
 from contextlib import ExitStack
 
 import numpy as np
-
 from lib.ghost_overlay import add_axes
 from lib.hand_feedback import HandFeedback
 from lib.math_utils import matrix_from_quat
 from lib.pen_frame import source_to_tracking
+from lib.scene_builder import (
+    VIEWER_CAM_AZIMUTH,
+    VIEWER_CAM_DISTANCE,
+    VIEWER_CAM_ELEVATION,
+    VIEWER_CAM_LOOKAT_OFFSET,
+)
 from lib.tag_frame import lift_wrist_local_to_scene, pen_in_palm
 from lib.zmq_bridge import PEN_PORT, PenReceiver
 from runtime.scene import build
@@ -90,6 +95,10 @@ def main(argv=None):
                     help="hide the pen after this many seconds without a valid pose")
     ap.add_argument("--hand-stale-s", type=float, default=0.25,
                     help="hold displayed joints when any joint feedback is older than this")
+    ap.add_argument("--hq-render", action=argparse.BooleanOptionalAction, default=True,
+                    help="use studio lighting and silver-grey ground, hiding debug frames, "
+                         "collision geoms, and pen axes (on by default; pass --no-hq-render "
+                         "for the raw debug view or lower GPU load)")
     args = ap.parse_args(argv)
     if not np.isfinite(args.rate_hz) or args.rate_hz <= 0:
         ap.error("--rate-hz must be finite and positive")
@@ -101,7 +110,7 @@ def main(argv=None):
     import mujoco
     import mujoco.viewer
 
-    scene = build(jmode=args.jmode, ghost=False)
+    scene = build(jmode=args.jmode, ghost=False, hq_render=args.hq_render)
     print(f"[pen viewer] {scene.describe()}", flush=True)
     live = LivePenScene(scene, source_frame=args.pen_source_frame)
     state = hand_state = None
@@ -126,10 +135,13 @@ def main(argv=None):
             print(f"[pen viewer] listening on tcp://{args.pen_host}:{args.pen_port}", flush=True)
             viewer = resources.enter_context(mujoco.viewer.launch_passive(scene.model, scene.data))
             with viewer.lock():
-                viewer.cam.lookat[:] = scene.palm_pos
-                viewer.cam.distance = 0.65
-                viewer.cam.azimuth = 120
-                viewer.cam.elevation = -25
+                viewer.cam.lookat[:] = (
+                    np.asarray(scene.palm_pos, dtype=np.float64)
+                    + np.asarray(VIEWER_CAM_LOOKAT_OFFSET, dtype=np.float64)
+                )
+                viewer.cam.distance = VIEWER_CAM_DISTANCE
+                viewer.cam.azimuth = VIEWER_CAM_AZIMUTH
+                viewer.cam.elevation = VIEWER_CAM_ELEVATION
             while viewer.is_running():
                 start = time.monotonic()
                 pos, quat, age = receiver.latest()
@@ -145,7 +157,7 @@ def main(argv=None):
                 with viewer.lock():
                     current = live.update(pos, quat, age, args.stale_s, hand_qpos=joints)
                     viewer.user_scn.ngeom = 0
-                    if current == "LIVE":
+                    if current == "LIVE" and not args.hq_render:
                         bid = live.handles.obj_body_id
                         add_axes(viewer.user_scn, scene.data.xpos[bid],
                                  matrix_from_quat(scene.data.xquat[bid]), scale=0.06)

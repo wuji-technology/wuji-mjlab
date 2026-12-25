@@ -3,7 +3,7 @@ title: 简介
 description: WUJI Hand 上的立方体手内翻转——在 mjlab 中用 PPO 训练覆盖完整 SO(3) 目标空间的策略，并通过 sim-to-real 桥在真机上闭环部署。
 ---
 
-wuji-mjlab 是 WUJI Hand 上的立方体手内翻转强化学习项目。它在 [mjlab](https://github.com/mujocolab/mjlab) 中用 PPO 训练覆盖完整 SO(3) 目标空间的策略，再通过 sim-to-real 桥部署到真机上。项目提供预训练 checkpoint、部署脚本与硬件搭建指南，支持端到端复现演示。
+wuji-mjlab 是 WUJI Hand 的灵巧操作强化学习项目。它在 [mjlab](https://github.com/mujocolab/mjlab) 中用 PPO 训练覆盖完整 SO(3) 目标空间的 WUJI Hand 1（`WujiHand_Reorient`）与 WUJI Hand 2（`WujiHand2_Reorient`）立方体手内翻转策略，以及 WUJI Hand 2 的参考动作跟踪转笔策略（`WujiHand2_PenSpin`），再通过 sim-to-real 桥部署到真机上。项目提供预训练 checkpoint、部署脚本与硬件搭建指南，支持端到端复现演示。
 
 <div style={{ display: 'flex', gap: '2%', justifyContent: 'center', flexWrap: 'nowrap' }}>
   <img src="./images/sim.gif" style={{ width: '49%', height: 'auto' }} alt="仿真翻转演示" />
@@ -15,6 +15,8 @@ wuji-mjlab 是 WUJI Hand 上的立方体手内翻转强化学习项目。它在 
 | 机器人 | 任务 ID | 预训练 checkpoint | 演示 |
 |---|---|---|---|
 | WUJI Hand 1 | `WujiHand_Reorient` | [最新 release 附件](https://github.com/wuji-technology/wuji-mjlab/releases/latest) | 上方仿真与真机演示 |
+| WUJI Hand 2 | `WujiHand2_Reorient` | [最新 release 附件](https://github.com/wuji-technology/wuji-mjlab/releases/latest) | [方块翻转 README](https://github.com/wuji-technology/wuji-mjlab/blob/main/src/wuji_mjlab/tasks/reorient/README_zh.md) |
+| WUJI Hand 2 | `WujiHand2_PenSpin` | [最新 release 附件](https://github.com/wuji-technology/wuji-mjlab/releases/latest) | [转笔 README](https://github.com/wuji-technology/wuji-mjlab/blob/main/src/wuji_mjlab/tasks/pen_spin/README_zh.md) |
 
 策略在手心朝上的手中握住一个立方体，接收手掌坐标系下的目标姿态，把立方体原地旋转到姿态与目标匹配并保持一个 hold 窗口，且全程不掉落。
 
@@ -25,10 +27,11 @@ WUJI Hand 2 方块翻转与转笔见[方块翻转](https://github.com/wuji-techn
 从最新 release 拉取预训练 checkpoint 和 CAD 包：
 
 ```bash
-# 需要 GitHub CLI (https://cli.github.com)。glob 通配让该命令在
+# 需要 GitHub CLI（https://cli.github.com）和 unzip。glob 通配让该命令在
 # 未来的 release tag 下也无需修改即可继续工作。
 gh release download --repo wuji-technology/wuji-mjlab --pattern '*-assets.zip'
 unzip wuji-mjlab-*-assets.zip
+if [ -e release-assets ]; then mv release-assets "release-assets.bak-$(date +%Y%m%d%H%M%S)"; fi
 mv -T wuji-mjlab-*-assets release-assets
 ```
 

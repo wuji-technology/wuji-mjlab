@@ -15,6 +15,7 @@ from wuji_mjlab.tasks.reorient.mdp.runtime_state import (
   get_fingertip_contact_binding,
   get_reorient_runtime_state,
 )
+from wuji_mjlab.utils.curriculum import get_curriculum_value
 from wuji_mjlab.utils.reward_decorators import curriculum_scaled
 
 
@@ -282,7 +283,9 @@ class ActionHighFreqPenalty(ManagerTermBase):
       self._c2[env_ids] = 0.0
       self._age[env_ids] = 0
 
-  def __call__(self, env) -> torch.Tensor:
+  def __call__(
+    self, env, curriculum_term: str = "", curriculum_min: float = 0.0
+  ) -> torch.Tensor:
     c = env.action_manager.get_term("joint_pos").processed_action
     if self._c1 is None:
       self._c1 = torch.zeros_like(c)
@@ -294,4 +297,56 @@ class ActionHighFreqPenalty(ManagerTermBase):
     self._c2 = self._c1
     self._c1 = c.clone()
     self._age = self._age + 1
+    if curriculum_term:
+      scale = max(
+        float(curriculum_min), get_curriculum_value(env, curriculum_term, 1.0)
+      )
+      penalty = penalty * scale
     return penalty
+
+
+class ProcessedActionRatePenalty(ManagerTermBase):
+  def __init__(self, cfg, env):
+    super().__init__(env)
+    self._prev: torch.Tensor | None = None
+    self._age: torch.Tensor | None = None
+
+  def reset(self, env_ids=None) -> None:
+    if self._prev is None:
+      return
+    if env_ids is None:
+      self._prev.zero_()
+      self._age.zero_()
+    else:
+      self._prev[env_ids] = 0.0
+      self._age[env_ids] = 0
+
+  def __call__(
+    self, env, curriculum_term: str = "", curriculum_min: float = 0.0
+  ) -> torch.Tensor:
+    c = env.action_manager.get_term("joint_pos").processed_action
+    if self._prev is None:
+      self._prev = torch.zeros_like(c)
+      self._age = torch.zeros(c.shape[0], dtype=torch.long, device=c.device)
+    delta = c - self._prev
+    penalty = torch.sum(delta.square(), dim=-1)
+    penalty.masked_fill_(self._age < 1, 0.0)
+    self._prev.copy_(c)
+    self._age.add_(1)
+    if curriculum_term:
+      scale = max(
+        float(curriculum_min), get_curriculum_value(env, curriculum_term, 1.0)
+      )
+      penalty = penalty * scale
+    return penalty
+
+
+def action_sat_hinge(
+  env,
+  threshold: float = 0.90,
+  max_excess: float = 2.0,
+) -> torch.Tensor:
+  # Penalize unclamped raw actions above threshold so policy means do not saturate at the [-1, 1] clamp.
+  action = env.action_manager.action
+  excess = torch.relu(action.abs() - threshold).clamp_max(max_excess)
+  return torch.sum(excess.square(), dim=-1)

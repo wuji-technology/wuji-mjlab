@@ -20,6 +20,8 @@ if TYPE_CHECKING:
 
 
 _JERK_PREV_DELTA_ATTR = "_metrics_prev_action_delta"
+_TARGET_DELTA_PREV_ATTR = "_metrics_prev_processed_action"
+_TARGET_DELTA_AGE_ATTR = "_metrics_processed_action_age"
 
 
 def _get_action_delta(env: ManagerBasedRlEnv) -> torch.Tensor:
@@ -31,6 +33,33 @@ def _get_action_delta(env: ManagerBasedRlEnv) -> torch.Tensor:
 def action_delta_rms(env: ManagerBasedRlEnv) -> torch.Tensor:
   delta = _get_action_delta(env)
   return torch.sqrt(torch.mean(delta * delta, dim=-1))
+
+
+def target_delta_abs_mean(env: ManagerBasedRlEnv) -> torch.Tensor:
+  action_term = env.action_manager.get_term("joint_pos")
+  c = action_term.processed_action
+  prev: torch.Tensor | None = getattr(env, _TARGET_DELTA_PREV_ATTR, None)
+  if prev is None or prev.shape != c.shape:
+    prev = torch.zeros_like(c)
+    age = torch.zeros(c.shape[0], dtype=torch.long, device=c.device)
+    setattr(env, _TARGET_DELTA_PREV_ATTR, prev)
+    setattr(env, _TARGET_DELTA_AGE_ATTR, age)
+  else:
+    age = getattr(env, _TARGET_DELTA_AGE_ATTR)
+
+  delta = (c - prev).abs()
+  value = torch.mean(delta, dim=-1)
+  warmup_steps = getattr(action_term, "_warmup_steps", 0)
+  active = (age >= 1) & (env.episode_length_buf > warmup_steps)
+  value.masked_fill_(~active, 0.0)
+
+  prev.copy_(c)
+  age.add_(1)
+  if hasattr(env, "reset_buf"):
+    reset_mask = env.reset_buf.bool()
+    prev.masked_fill_(reset_mask.unsqueeze(-1), 0.0)
+    age.masked_fill_(reset_mask, 0)
+  return value
 
 
 def action_jerk_rms(env: ManagerBasedRlEnv) -> torch.Tensor:

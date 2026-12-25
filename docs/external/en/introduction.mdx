@@ -3,7 +3,7 @@ title: Introduction
 description: In-hand cube reorientation on the WUJI Hand — PPO policies trained in mjlab that cover the full SO(3) goal space, with a sim-to-real bridge for closed-loop deployment on the physical hand.
 ---
 
-wuji-mjlab is an in-hand cube reorientation reinforcement learning project for the WUJI Hand. It trains PPO policies in [mjlab](https://github.com/mujocolab/mjlab) that cover the full SO(3) goal space, then deploys them on the physical hand through a sim-to-real bridge. The project ships pretrained checkpoints, deployment scripts, and hardware guides so you can reproduce the demo end to end.
+wuji-mjlab is a dexterous manipulation reinforcement learning project for WUJI Hand. It trains PPO policies in [mjlab](https://github.com/mujocolab/mjlab) for in-hand cube reorientation on both WUJI Hand 1 (`WujiHand_Reorient`) and WUJI Hand 2 (`WujiHand2_Reorient`) covering the full SO(3) goal space, as well as reference-tracking pen spinning on WUJI Hand 2 (`WujiHand2_PenSpin`), then deploys them on the physical hand through a sim-to-real bridge. The project ships pretrained checkpoints, deployment scripts, and hardware guides so you can reproduce the demos end to end.
 
 <div style={{ display: 'flex', gap: '2%', justifyContent: 'center', flexWrap: 'nowrap' }}>
   <img src="./images/sim.gif" style={{ width: '49%', height: 'auto' }} alt="Simulation reorient demo" />
@@ -15,6 +15,8 @@ wuji-mjlab is an in-hand cube reorientation reinforcement learning project for t
 | Robot | Task ID | Pretrained checkpoint | Demo |
 |---|---|---|---|
 | WUJI Hand 1 | `WujiHand_Reorient` | [Latest release assets](https://github.com/wuji-technology/wuji-mjlab/releases/latest) | Sim and real demos above |
+| WUJI Hand 2 | `WujiHand2_Reorient` | [Latest release assets](https://github.com/wuji-technology/wuji-mjlab/releases/latest) | [Cube Reorient README](https://github.com/wuji-technology/wuji-mjlab/blob/main/src/wuji_mjlab/tasks/reorient/README.md) |
+| WUJI Hand 2 | `WujiHand2_PenSpin` | [Latest release assets](https://github.com/wuji-technology/wuji-mjlab/releases/latest) | [PenSpin README](https://github.com/wuji-technology/wuji-mjlab/blob/main/src/wuji_mjlab/tasks/pen_spin/README.md) |
 
 The policy holds a cube in a palm-up hand, receives a target orientation in the palm frame, and rotates the cube in place until its orientation matches the goal within a hold window, without dropping it.
 
@@ -25,10 +27,11 @@ WUJI Hand 2 cube reorientation and pen spinning are documented in the [Cube Reor
 Pull the pretrained checkpoint and CAD bundle from the latest release:
 
 ```bash
-# Requires the GitHub CLI (https://cli.github.com). The glob keeps this
+# Requires the GitHub CLI (https://cli.github.com) and unzip. The glob keeps this
 # command working unchanged across future release tags.
 gh release download --repo wuji-technology/wuji-mjlab --pattern '*-assets.zip'
 unzip wuji-mjlab-*-assets.zip
+if [ -e release-assets ]; then mv release-assets "release-assets.bak-$(date +%Y%m%d%H%M%S)"; fi
 mv -T wuji-mjlab-*-assets release-assets
 ```
 

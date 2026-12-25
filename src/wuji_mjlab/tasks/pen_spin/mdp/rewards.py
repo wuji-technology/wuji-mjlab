@@ -167,7 +167,7 @@ def link_position_tracking_reward(
 
 
 class finger_self_collision_penalty(ManagerTermBase):
-  """Count legacy finger links, merging hand2's distal and fingertip meshes."""
+  """Count colliding finger links, merging each finger's link4 and tip_sensor colliders."""
 
   def __init__(self, cfg, env):
     super().__init__(env)

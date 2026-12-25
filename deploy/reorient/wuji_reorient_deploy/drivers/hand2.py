@@ -291,9 +291,10 @@ class WujiHand2Driver(HandDriverBase):
                     f"{d.get('desc')} — {d.get('resolution')}")
       except Exception:
         pass
-      if "warn" in severity.lower():
+      sev_lower = severity.lower()
+      if sev_lower == "info" or "warn" in sev_lower:
         print(f"[hand_driver] ⚠ joint nid={nid} ({self._joint_name(nid)}) "
-              f"warning {detail}")
+              f"{sev_lower} {detail}")
         self._dismissed.add((nid, code))
         continue
       return f"joint nid={nid} ({self._joint_name(nid)}) error {detail}"

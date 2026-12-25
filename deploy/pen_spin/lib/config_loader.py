@@ -75,7 +75,7 @@ def get_timing() -> dict[str, float]:
     """Get timing parameters.
 
     Returns:
-        Dictionary with servo_hz, idle_viewer_hz and jv_lowpass_cutoff_hz.
+        Dictionary with servo_hz and idle_viewer_hz.
     """
     cfg = get_control_config()
     return cfg['timing']

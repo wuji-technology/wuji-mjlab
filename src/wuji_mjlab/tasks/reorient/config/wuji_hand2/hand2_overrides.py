@@ -13,6 +13,11 @@ from __future__ import annotations
 import mujoco
 
 from wuji_mjlab.assets.objects.wuji_hand2_jig import WUJI_HAND2_JIG_MESH_DIR
+from wuji_mjlab.assets.robots.wuji_hand2.description import (
+  HAND2_HARDWARE_CONTYPE,
+  apply_hand2_torque_limits,
+  hand2_hardware_conaffinity,
+)
 from wuji_mjlab.assets.robots.wuji_hand2.palm_hull import merge_hand2_palm_cover_hull
 from wuji_mjlab.tasks.reorient.config.wuji_hand2.hand2_constants import (
   HAND2_REORIENT_GEOM_DEFAULTS,
@@ -43,21 +48,8 @@ def apply_hand2_reorient_actuator_gains(
 def apply_hand2_reorient_force_limits(
   spec: mujoco.MjSpec, hand_side: str = "right"
 ) -> mujoco.MjSpec:
-  """Joint actuator force limits must match actuator limits or they can clip the requested torque before the actuator limit is reached."""
-  force_limits = hand2_reorient_force_limits(hand_side)
-  actuators = {actuator.name: actuator for actuator in spec.actuators}
-  for joint_name, limit in force_limits.items():
-    actuator_name = f"{joint_name}_actuator"
-    try:
-      actuator = actuators[actuator_name]
-    except KeyError as exc:
-      raise ValueError(f"missing WUJI Hand 2 actuator {actuator_name!r}") from exc
-    actuator.forcerange = [-limit, limit]
-    actuator.forcelimited = mujoco.mjtLimited.mjLIMITED_TRUE
-    joint = spec.joint(joint_name)
-    joint.actfrcrange = [-limit, limit]
-    joint.actfrclimited = mujoco.mjtLimited.mjLIMITED_TRUE
-  return spec
+  """Apply the WUJI Hand 2 torque limits for the reorient task."""
+  return apply_hand2_torque_limits(spec, hand2_reorient_force_limits(hand_side))
 
 
 def add_frame_axes(
@@ -157,13 +149,14 @@ def apply_hand2_reorient_physics(
       geom.priority = HAND2_REORIENT_GEOM_DEFAULTS["priority"]
   for finger in range(1, 6):
     spec.site(f"{hand_side}_finger{finger}_tip").group = 4
-  spec.option.timestep = 0.01
-  spec.option.integrator = mujoco.mjtIntegrator.mjINT_EULER
-  spec.option.iterations = 5
-  spec.option.ls_iterations = 8
+  spec.option.timestep = 0.005
+  spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
+  spec.option.cone = mujoco.mjtCone.mjCONE_ELLIPTIC
+  spec.option.impratio = 8.0
+  spec.option.iterations = 24
+  spec.option.ls_iterations = 36
   spec.option.jacobian = mujoco.mjtJacobian.mjJAC_AUTO
   spec.option.tolerance = 1e-8
-  spec.option.disableflags = int(mujoco.mjtDisableBit.mjDSBL_EULERDAMP)
   return spec
 
 
@@ -185,8 +178,8 @@ def apply_hand2_reorient_collision_overlay(
       type=mujoco.mjtGeom.mjGEOM_CAPSULE,
       fromto=fromto,
       size=(radius, 0.0, 0.0),
-      contype=1,
-      conaffinity=1,
+      contype=HAND2_HARDWARE_CONTYPE,
+      conaffinity=hand2_hardware_conaffinity(hand_side),
       group=3,
       density=0,
     )

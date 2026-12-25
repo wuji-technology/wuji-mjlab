@@ -8,39 +8,43 @@ description: 训练 reorient PPO 策略、回放 checkpoint、评测成功率，
 ## 训练
 
 ```bash
-pixi run train --task WujiHand_Reorient --agent.logger tensorboard
+# 所有已注册任务默认写入 TensorBoard
+pixi run train --task WujiHand2_Reorient
 ```
 
 Checkpoint 与日志写入 `logs/rsl_rl/<experiment_name>/<timestamp>_<run_name>/`，每个 `save_interval` 触发点都会写入本地 `.pt` 文件。
 
-使用 W&B 记录时，传入 `--agent.logger wandb` 并同时设置 `WANDB_PROJECT` 与 `WANDB_API_KEY`；任一缺失或为空，训练都会报错并停止。`--agent.upload-model False` 让模型文件不上传到 W&B。
+使用 W&B 记录时，传入 `--agent.logger wandb`，通过 `WANDB_PROJECT`（优先）或 `--agent.wandb-project` 指定项目名，并配合 `WANDB_API_KEY`、本机 `wandb login` 或 `WANDB_MODE=offline`。`--agent.upload-model False` 让模型文件不上传到 W&B。
 
 ### 任务配置
 
 | 任务 ID | 任务 | 支持手型 |
 |---|---|---|
-| `WujiHand_Reorient` | [方块翻转](https://github.com/wuji-technology/wuji-mjlab/blob/main/src/wuji_mjlab/tasks/reorient/README_zh.md) | WUJI Hand 1 · 右手 |
 | `WujiHand2_Reorient` | [方块翻转](https://github.com/wuji-technology/wuji-mjlab/blob/main/src/wuji_mjlab/tasks/reorient/README_zh.md) | WUJI Hand 2 · 右手 |
+| `WujiHand_Reorient` | [方块翻转](https://github.com/wuji-technology/wuji-mjlab/blob/main/src/wuji_mjlab/tasks/reorient/README_zh.md) | WUJI Hand 1 · 右手（需先执行 `git submodule update --init src/wuji_mjlab/assets/robots/wuji-description`） |
 | `WujiHand2_PenSpin` | [转笔](https://github.com/wuji-technology/wuji-mjlab/blob/main/src/wuji_mjlab/tasks/pen_spin/README_zh.md) | WUJI Hand 2 · 右手 |
 
-下文命令均使用 `WujiHand_Reorient`。各任务的 README 链接该任务的训练说明。
+下文命令均使用开箱即用的 `WujiHand2_Reorient`（无需初始化子模块）。各任务的 README 链接该任务的训练说明。
 
 ## 回放与评测
 
 在交互式 viewer 里回放训练好的 checkpoint，或在多次试验上跑成功率评测：
 
 ```bash
-# Interactive viewer with a trained checkpoint
-pixi run play --task WujiHand_Reorient --checkpoint-file <path-to-ckpt.pt>
+# 交互式 viewer 回放训练好的 checkpoint
+pixi run play --task WujiHand2_Reorient --checkpoint-file <path-to-ckpt.pt>
 
-# Success-rate eval over N trials (consumes ONNX)
+# 在 N 次试验上评测成功率（消费 ONNX；省略 --hand / --success-hold-steps /
+# --goal-switch-delay 时从配套 config.json 自动推断；--seed 默认 0；
+# 无桌面/无显示器服务器请加 --no-viewer）
 pixi run python -m wuji_mjlab.tasks.reorient.scripts.eval_success_rate <path-to-policy.onnx>
 ```
 
-需要 headless、机器可读的输出（适合 CI 或 sweep）：
+需要 headless、机器可读的输出（适合 CI 或 sweep，显式传入 WUJI Hand 2 参数）：
 
 ```bash
 pixi run python -m wuji_mjlab.tasks.reorient.scripts.eval_success_rate <onnx_path> \
+    --hand hand2 --success-hold-steps 13 --goal-switch-delay 50 --seed 0 \
     --num-trials 100 --no-viewer --json-output result.json
 ```
 
@@ -54,6 +58,10 @@ from wuji_mjlab.tasks.reorient.tooling.eval_core import EvalConfig, run_eval
 
 result = run_eval(EvalConfig(
     onnx_path=Path("<path-to-policy.onnx>"),
+    hand="hand2",
+    success_hold_steps=13,
+    goal_switch_delay=50,
+    seed=0,
     num_trials=50,
     no_viewer=True,
 ))
@@ -68,13 +76,13 @@ for trial in result.trials:
 
 ## 导出为 ONNX
 
-部署消费一个 ONNX 策略，外加一个 sidecar JSON——记录导出时捕获的控制模式参数（`action_scale`、`ema_alpha`、`warmup_time_s`、`control_mode`、`history_len`、`ctrl_dt`）：
+部署消费一个 ONNX 策略，外加一个 sidecar JSON——记录导出时捕获的控制模式参数（`action_scale`、`ema_alpha`、`warmup_time_s`、`control_mode`、`history_len`、`ctrl_dt`、`sim_dt`）：
 
 ```bash
-pixi run python -m wuji_mjlab.tasks.reorient.scripts.export_onnx <path-to-ckpt.pt>
+pixi run export-onnx <path-to-ckpt.pt>
 ```
 
-WUJI Hand 2 的 sidecar 还包含逐关节增益与力矩上限。导出直接取自 `params/actuator_gains.yaml`（训练开始时按仿真模型的增益写出），所以没有该文件的运行（例如本版本之前训练的）无法导出。
+`pixi run export-onnx` 会自动识别 Reorient checkpoint 并写入 `wuji_policy_identity` 元数据与配套配置。WUJI Hand 2 的 sidecar 还包含逐关节增益与力矩上限。导出直接取自 `params/actuator_gains.yaml`（训练开始时按仿真模型的增益写出），所以没有该文件的运行（例如本版本之前训练的）无法导出。
 
 Sidecar 让部署推理与产出该 ONNX 的仿真策略完全一致。继续到 [Sim-to-real 部署](../sim2real) 在真机上运行它。
 
@@ -85,5 +93,5 @@ Sidecar 让部署推理与产出该 ONNX 的仿真策略完全一致。继续到
 pixi run list-envs
 
 # 用 dummy 策略查看任务场景
-pixi run python -m wuji_mjlab.tasks.reorient.scripts.view_task WujiHand_Reorient
+pixi run python -m wuji_mjlab.tasks.reorient.scripts.view_task WujiHand2_Reorient
 ```

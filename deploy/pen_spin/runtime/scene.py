@@ -68,7 +68,7 @@ def apply_jmode(model, jmode: str) -> list[str]:
     return done
 
 
-def build(*, jmode: str = "neg90", ghost: bool = False) -> Scene:
+def build(*, jmode: str = "default", ghost: bool = False, hq_render: bool = False) -> Scene:
     """Compose the scene, apply the mount override, and read what the run needs.
 
     ``ghost`` attaches the translucent overlay copy — only useful with a viewer,
@@ -78,7 +78,7 @@ def build(*, jmode: str = "neg90", ghost: bool = False) -> Scene:
     import mujoco
     from lib import scene_builder
 
-    model = scene_builder.build(ghost=ghost)
+    model = scene_builder.build(ghost=ghost, hq_render=hq_render)
     apply_jmode(model, jmode)
     data = mujoco.MjData(model)
     # MjData starts at qpos0 — all zeros for the fingers — NOT at the home

@@ -201,6 +201,6 @@ def launch_capsule_overlay_check(config: CapsuleOverlayCheckConfig) -> None:
     f"mesh_opacity={config.mesh_opacity:g}, "
     f"hull_opacity={config.hull_opacity:g}, capsules=15"
   )
-  print("Legend: GREEN = 15 active L1-L3 capsules.")
+  print("Legend: GREEN = 15 active link1-link3 capsules.")
   print("Criterion: each colored collision shape should hug its gray visual mesh.")
   mujoco.viewer.launch(model, data)

@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+title: "WUJI-MJLab: RL Training for WUJI Hand Dexterous Manipulation"
+type: software
+version: "2026.12.25"
+date-released: "2026-12-25"
+license: Apache-2.0
+repository-code: "https://github.com/wuji-technology/wuji-mjlab"
+url: "https://docs.wuji.tech"
+authors:
+  - name: "Wuji Technology Co., Ltd."
+    email: "support@wuji.tech"

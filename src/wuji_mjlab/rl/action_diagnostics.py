@@ -54,9 +54,20 @@ class ActionDiagnosticsWrapper(RslRlVecEnvWrapper):
     candidate = {"env_id": worst_id.clone(), "raw_action": actions[worst_id].clone()}
     if self._last_obs is not None and "policy" in self._last_obs:
       candidate["policy_obs"] = self._last_obs["policy"][worst_id].clone()
-    motion = self.unwrapped.command_manager.get_term("motion")
-    candidate["clip_id"] = motion.trajectory_ids[worst_id].clone()
-    candidate["frame"] = motion.time_steps[worst_id].clone()
+    command_manager = getattr(self.unwrapped, "command_manager", None)
+    motion = None
+    if command_manager is not None:
+      try:
+        motion = command_manager.get_term("motion")
+      except KeyError:
+        motion = None
+    if (
+      motion is not None
+      and hasattr(motion, "trajectory_ids")
+      and hasattr(motion, "time_steps")
+    ):
+      candidate["clip_id"] = motion.trajectory_ids[worst_id].clone()
+      candidate["frame"] = motion.time_steps[worst_id].clone()
     # Capture before stepping: autoreset can clear the action histories.
     stat = torch.stack(
       (

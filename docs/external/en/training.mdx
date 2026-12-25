@@ -8,22 +8,23 @@ Training goes through the top-level `pixi` tasks. Pass the task ID with `--task`
 ## Train
 
 ```bash
-pixi run train --task WujiHand_Reorient --agent.logger tensorboard
+# TensorBoard is the default logger for all registered tasks
+pixi run train --task WujiHand2_Reorient
 ```
 
 Checkpoints and logs write to `logs/rsl_rl/<experiment_name>/<timestamp>_<run_name>/`, and a local `.pt` file lands on every `save_interval` boundary.
 
-For W&B logging, pass `--agent.logger wandb` and set both `WANDB_PROJECT` and `WANDB_API_KEY`. Training stops with an error if either is missing or blank. `--agent.upload-model False` keeps the model files out of W&B.
+For W&B logging, pass `--agent.logger wandb` and provide a project via `WANDB_PROJECT` (takes precedence) or `--agent.wandb-project`, together with `WANDB_API_KEY`, a local `wandb login`, or `WANDB_MODE=offline`. `--agent.upload-model False` keeps the model files out of W&B.
 
 ### Task Configurations
 
 | Task ID | Task | Supported hand |
 |---|---|---|
-| `WujiHand_Reorient` | [Cube Reorient](https://github.com/wuji-technology/wuji-mjlab/blob/main/src/wuji_mjlab/tasks/reorient/README.md) | WUJI Hand 1 · right |
 | `WujiHand2_Reorient` | [Cube Reorient](https://github.com/wuji-technology/wuji-mjlab/blob/main/src/wuji_mjlab/tasks/reorient/README.md) | WUJI Hand 2 · right |
+| `WujiHand_Reorient` | [Cube Reorient](https://github.com/wuji-technology/wuji-mjlab/blob/main/src/wuji_mjlab/tasks/reorient/README.md) | WUJI Hand 1 · right (requires `git submodule update --init src/wuji_mjlab/assets/robots/wuji-description`) |
 | `WujiHand2_PenSpin` | [PenSpin](https://github.com/wuji-technology/wuji-mjlab/blob/main/src/wuji_mjlab/tasks/pen_spin/README.md) | WUJI Hand 2 · right |
 
-The commands below use `WujiHand_Reorient`. Each task README links that task's Train guide.
+The commands below use `WujiHand2_Reorient`, which runs out of the box without initializing submodules. Each task README links that task's Train guide.
 
 ## Replay and Evaluate
 
@@ -31,16 +32,19 @@ Replay a trained checkpoint in the interactive viewer, or run a success-rate eva
 
 ```bash
 # Interactive viewer with a trained checkpoint
-pixi run play --task WujiHand_Reorient --checkpoint-file <path-to-ckpt.pt>
+pixi run play --task WujiHand2_Reorient --checkpoint-file <path-to-ckpt.pt>
 
-# Success-rate eval over N trials (consumes ONNX)
+# Success-rate eval over N trials (consumes ONNX; auto-infers --hand,
+# --success-hold-steps, and --goal-switch-delay from sidecar config.json;
+# --seed defaults to 0; on headless servers without a display, add --no-viewer)
 pixi run python -m wuji_mjlab.tasks.reorient.scripts.eval_success_rate <path-to-policy.onnx>
 ```
 
-For headless, machine-readable output suited to CI or sweeps:
+For headless, machine-readable output suited to CI or sweeps (passing Hand 2 settings explicitly):
 
 ```bash
 pixi run python -m wuji_mjlab.tasks.reorient.scripts.eval_success_rate <onnx_path> \
+    --hand hand2 --success-hold-steps 13 --goal-switch-delay 50 --seed 0 \
     --num-trials 100 --no-viewer --json-output result.json
 ```
 
@@ -54,6 +58,10 @@ from wuji_mjlab.tasks.reorient.tooling.eval_core import EvalConfig, run_eval
 
 result = run_eval(EvalConfig(
     onnx_path=Path("<path-to-policy.onnx>"),
+    hand="hand2",
+    success_hold_steps=13,
+    goal_switch_delay=50,
+    seed=0,
     num_trials=50,
     no_viewer=True,
 ))
@@ -68,13 +76,13 @@ for trial in result.trials:
 
 ## Export to ONNX
 
-Deployment consumes an ONNX policy plus a sidecar JSON that records the control-mode parameters (`action_scale`, `ema_alpha`, `warmup_time_s`, `control_mode`, `history_len`, `ctrl_dt`) captured at export time:
+Deployment consumes an ONNX policy plus a sidecar JSON that records the control-mode parameters (`action_scale`, `ema_alpha`, `warmup_time_s`, `control_mode`, `history_len`, `ctrl_dt`, `sim_dt`) captured at export time:
 
 ```bash
-pixi run python -m wuji_mjlab.tasks.reorient.scripts.export_onnx <path-to-ckpt.pt>
+pixi run export-onnx <path-to-ckpt.pt>
 ```
 
-For WUJI Hand 2 the sidecar also carries per-joint gains and torque limits. The export copies them from `params/actuator_gains.yaml`, which training writes from the gains of its simulation model, so a run without that file, such as one trained before this release, cannot be exported.
+`pixi run export-onnx` automatically detects Reorient checkpoints and embeds `wuji_policy_identity` metadata alongside the sidecar configuration. For WUJI Hand 2 the sidecar also carries per-joint gains and torque limits. The export copies them from `params/actuator_gains.yaml`, which training writes from the gains of its simulation model, so a run without that file, such as one trained before this release, cannot be exported.
 
 The sidecar keeps deploy inference identical to the sim policy that produced the ONNX. Continue to [Sim-to-real Deployment](../sim2real) to run it on the physical hand.
 
@@ -85,5 +93,5 @@ The sidecar keeps deploy inference identical to the sim policy that produced the
 pixi run list-envs
 
 # View the task scene with a dummy policy
-pixi run python -m wuji_mjlab.tasks.reorient.scripts.view_task WujiHand_Reorient
+pixi run python -m wuji_mjlab.tasks.reorient.scripts.view_task WujiHand2_Reorient
 ```

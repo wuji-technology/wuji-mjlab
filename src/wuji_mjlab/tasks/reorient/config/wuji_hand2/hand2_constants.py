@@ -8,6 +8,7 @@ import numpy as np
 from mjlab.entity import EntityCfg
 
 from wuji_mjlab.assets.robots.wuji_hand2.description import (
+  HAND2_FIRMWARE_TORQUE_LIMITS_NM,
   check_hand_side,
   palm_pose_in_mount,
   side_name,
@@ -197,30 +198,7 @@ HAND2_REORIENT_ACTUATOR_GAINS = {
   "right_finger5_joint4": (0.656704, 0.020611),
 }
 
-# Per-joint firmware caps on effort_limit, read back from WUJI Hand 2 firmware 3.1.0;
-# requesting more than this is silently clamped down by the hand.
-HAND2_REORIENT_ACTUATOR_FORCE_LIMITS = {
-  "right_finger1_joint1": 0.8272,
-  "right_finger1_joint2": 0.709,
-  "right_finger1_joint3": 0.35,
-  "right_finger1_joint4": 0.21,
-  "right_finger2_joint1": 0.8272,
-  "right_finger2_joint2": 0.3346,
-  "right_finger2_joint3": 0.31,
-  "right_finger2_joint4": 0.30,
-  "right_finger3_joint1": 0.8272,
-  "right_finger3_joint2": 0.3346,
-  "right_finger3_joint3": 0.32,
-  "right_finger3_joint4": 0.29,
-  "right_finger4_joint1": 0.8272,
-  "right_finger4_joint2": 0.3346,
-  "right_finger4_joint3": 0.28,
-  "right_finger4_joint4": 0.30,
-  "right_finger5_joint1": 0.87,
-  "right_finger5_joint2": 0.223,
-  "right_finger5_joint3": 0.223,
-  "right_finger5_joint4": 0.223,
-}
+HAND2_REORIENT_ACTUATOR_FORCE_LIMITS = dict(HAND2_FIRMWARE_TORQUE_LIMITS_NM)
 
 HAND2_REORIENT_CAPSULES = {
   "right_finger1_link1": (

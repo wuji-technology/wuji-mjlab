@@ -48,7 +48,7 @@ def wuji_hand_reorient_ppo_runner_cfg(
       max_grad_norm=1.0,
     ),
     experiment_name="wuji_reorient",
-    logger="wandb",
+    logger="tensorboard",
     wandb_project=os.environ.get("WANDB_PROJECT", ""),
     run_name=run_name,
     save_interval=50,

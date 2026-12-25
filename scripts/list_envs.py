@@ -6,10 +6,9 @@ from __future__ import annotations
 
 import argparse
 
-from prettytable import PrettyTable
-
 import wuji_mjlab.tasks  # noqa: F401
 from mjlab.tasks.registry import list_tasks
+from prettytable import PrettyTable
 
 
 def main() -> int:
@@ -29,7 +28,7 @@ def main() -> int:
 
   task_ids = list_tasks()
   if not args.all:
-    task_ids = [task_id for task_id in task_ids if task_id.startswith("Wuji")]
+    task_ids = [task_id for task_id in task_ids if not task_id.startswith("Mjlab-")]
   for idx, task_id in enumerate(task_ids, start=1):
     table.add_row([idx, task_id])
 

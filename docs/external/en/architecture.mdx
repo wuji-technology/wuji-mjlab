@@ -3,26 +3,27 @@ title: Architecture
 description: The three-layer stack behind wuji-mjlab, the reorient task and MDP design, contact-parameter domain randomization, and how to add a new task.
 ---
 
-wuji-mjlab is a three-layer stack. This repo holds the tasks and the deploy bridge, mjlab provides the manager-based RL framework, and MuJoCo with mujoco-warp provides GPU-batched physics. PPO runs through [rsl-rl](https://github.com/leggedrobotics/rsl_rl), installed from PyPI as `rsl-rl-lib`.
+wuji-mjlab is a three-layer stack. This repo holds the tasks (`reorient` and `pen_spin`) and their deploy bridges, mjlab provides the manager-based RL framework, and MuJoCo with mujoco-warp provides GPU-batched physics. PPO runs through [rsl-rl](https://github.com/leggedrobotics/rsl_rl), installed from PyPI as `rsl-rl-lib`.
 
 ```text
-+--------------------------------------------------------+
-| wuji-mjlab (this repo)                                 |
-|  +----------------------+  +-------------------------+ |
-|  | tasks/reorient/      |  | deploy/reorient/        | |
-|  |   - env cfg + MDP    |  |   - hand drivers        | |
-|  |   - 2-group DR       |  |   - vision pipeline     | |
-|  |   - eval + export    |  |   - closed-loop control | |
-|  +----------------------+  +-------------------------+ |
-+--------------------------------------------------------+
-              |                            |
-              v                            v
-+-----------------------+  +---------------------------+
-| mjlab (pip / pixi)    |  | onnxruntime               |
-| + mujoco-warp         |  |                           |
-| + mujoco              |  |                           |
-| + rsl-rl-lib          |  |                           |
-+-----------------------+  +---------------------------+
++------------------------------------------------------------+
+| wuji-mjlab (this repo)                                     |
+|  +------------------------+  +---------------------------+ |
+|  | tasks/reorient/        |  | deploy/reorient/          | |
+|  | tasks/pen_spin/        |  | deploy/pen_spin/          | |
+|  |   - env cfg + MDP      |  |   - hand drivers          | |
+|  |   - DR + curricula     |  |   - vision pipelines      | |
+|  |   - eval + export      |  |   - closed-loop control   | |
+|  +------------------------+  +---------------------------+ |
++------------------------------------------------------------+
+               |                             |
+               v                             v
++-----------------------+      +---------------------------+
+| mjlab (pip / pixi)    |      | onnxruntime               |
+| + mujoco-warp         |      |                           |
+| + mujoco              |      |                           |
+| + rsl-rl-lib          |      |                           |
++-----------------------+      +---------------------------+
 ```
 
 ## The Reorient Task
@@ -60,4 +61,4 @@ The deploy bridge imports neither mjlab nor torch. `ObsAssembler` builds the pol
 1. Create `src/wuji_mjlab/tasks/<your_task>/` with an env-cfg factory.
 2. Put all MDP design (events, rewards, terminations) in `<your_task>_terms.py`. Keep the `config/<robot>/` layer a thin binding.
 3. Register the task with `register_mjlab_task()` in `config/<robot>/__init__.py`.
-4. Run a quick `pixi run train --task <your_task_id>` smoke test before committing. The canonical training entrypoint is `scripts/train/train_rsl_rl.py`, exposed through the `train` pixi task.
+4. Run a quick `pixi run train --task <your_task_id> --agent.logger tensorboard` smoke test before committing (registered tasks default to TensorBoard so no W&B credentials are needed). The canonical training entrypoint is `scripts/train/train_rsl_rl.py`, exposed through the `train` pixi task.

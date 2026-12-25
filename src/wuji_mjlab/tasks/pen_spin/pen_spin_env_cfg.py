@@ -99,13 +99,10 @@ def make_pen_spin_env_cfg() -> ManagerBasedRlEnvCfg:
       params={"asset_cfg": finger_joints, "biased": True},
       noise=UniformNoiseCfg(n_min=-0.015, n_max=0.015),
     ),
-    # The hand reports no velocity: deploy differences the position and low-passes
-    # it, and the policy trains on that same estimate. The critic keeps the true
-    # velocity. lowpass_cutoff_hz must equal jv_lowpass_cutoff_hz in
-    # deploy/pen_spin/config/control.yaml.
+    # Critic observes unfiltered joint_vel.
     "joint_vel": ObservationTermCfg(
-      mdp.JointVelFiniteDifference,
-      params={"asset_cfg": finger_joints, "lowpass_cutoff_hz": 100.0},
+      mdp.JointVelLowPass,
+      params={"asset_cfg": finger_joints, "sensor_name": "joint_vel_lowpass"},
       scale=0.25,
       noise=UniformNoiseCfg(n_min=-0.05, n_max=0.05),
     ),
@@ -188,6 +185,11 @@ def make_pen_spin_env_cfg() -> ManagerBasedRlEnvCfg:
     scene=SceneCfg(
       terrain=TerrainEntityCfg(terrain_type="plane"),
       entities={"object": get_pen_cfg(PEN_MASS_KG)},
+      sensors=(
+        mdp.JointVelLowPassSensorCfg(
+          name="joint_vel_lowpass", entity_name="robot", cutoff_hz=30.0
+        ),
+      ),
       num_envs=16384,
       env_spacing=0.0,
     ),

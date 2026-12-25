@@ -120,7 +120,7 @@ def main() -> None:
     _check_policy(args.ckpt, args.gen, args.hand),
     _dep(driver_sdk, False,
          "driver SDK for this --gen; `pixi install -e reorient-deploy` on a "
-         "glibc>=2.28 host installs it (not needed for offline checks)"),
+         "glibc>=2.34 host installs it (not needed for offline checks)"),
     _check_mvs() if not args.need_camera else _need(_check_mvs()),
   ]
   print(f"\nWUJI Hand deploy preflight  (gen={args.gen}, hand={args.hand}, "

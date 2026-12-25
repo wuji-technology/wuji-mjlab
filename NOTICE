@@ -21,4 +21,20 @@ This product includes software developed by:
   Copyright (c) 2013-2015, The Regents of The University of Michigan
   Copyright (c) 2015-2018, Matt Zucker
 
+- MuJoCo (Apache-2.0)
+  Copyright 2021 DeepMind Technologies Limited
+  https://github.com/google-deepmind/mujoco
+
+- NVIDIA Warp (Apache-2.0)
+  Copyright (c) 2022 NVIDIA CORPORATION & AFFILIATES
+  https://github.com/NVIDIA/warp
+
+- OpenCV (Apache-2.0)
+  Copyright (C) 2000-2026, Intel Corporation, Willow Garage, Itseez, OpenCV Foundation
+  https://github.com/opencv/opencv
+
+- ONNX Runtime (MIT)
+  Copyright (c) Microsoft Corporation
+  https://github.com/microsoft/onnxruntime
+
 This NOTICE file is provided per the requirements of Apache License 2.0 §4(d).

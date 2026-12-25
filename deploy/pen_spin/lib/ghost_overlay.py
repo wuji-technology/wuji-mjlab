@@ -39,6 +39,7 @@ def draw_main_model_geoms(
     body_pos: np.ndarray,
     body_rot: np.ndarray,
     alpha: float,
+    color: tuple[float, float, float] | None = None,
 ) -> None:
     """Inject decoration copies of selected main-model geoms at a target pose.
 
@@ -63,6 +64,8 @@ def draw_main_model_geoms(
         world_pos = body_pos + body_rot @ local_pos
         world_rot = body_rot @ local_rot
         rgba = main_model.geom_rgba[geom_id].copy().astype(np.float32)
+        if color is not None:
+            rgba[:3] = color
         rgba[3] = alpha
 
         geom = scn.geoms[scn.ngeom]
@@ -78,8 +81,12 @@ def draw_main_model_geoms(
         geom.category = mujoco.mjtCatBit.mjCAT_DECOR
         if geom_type == int(mujoco.mjtGeom.mjGEOM_MESH):
             geom.dataid = 2 * int(main_model.geom_dataid[geom_id])
-            geom.matid = int(main_model.geom_matid[geom_id])
-            geom.texcoord = 1
+            if color is None:
+                geom.matid = int(main_model.geom_matid[geom_id])
+                geom.texcoord = 1
+            else:
+                geom.matid = -1
+                geom.texcoord = 0
 
 
 def add_axes(

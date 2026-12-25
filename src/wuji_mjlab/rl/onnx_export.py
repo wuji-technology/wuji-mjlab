@@ -41,7 +41,7 @@ from rsl_rl.modules import (
 from rsl_rl.utils import resolve_callable
 from tensordict import TensorDict
 
-from wuji_mjlab.rl.actuator_gains import recorded_gain_config
+from wuji_mjlab.rl.actuator_gains import recorded_gain_record
 
 _ONNX_OPSET_VERSION = 13
 
@@ -461,6 +461,22 @@ def _infer_control_config(env_cfg: dict[str, Any]) -> dict[str, Any]:
   return config
 
 
+def _is_reorient_env_cfg(env_cfg: dict[str, Any] | None) -> bool:
+  if not isinstance(env_cfg, dict):
+    return False
+  commands = env_cfg.get("commands")
+  if isinstance(commands, dict) and "reorient_command" in commands:
+    return True
+  observations = env_cfg.get("observations")
+  if isinstance(observations, dict):
+    policy_obs = observations.get("policy")
+    if isinstance(policy_obs, dict):
+      terms = policy_obs.get("terms")
+      if isinstance(terms, dict) and "cube_ori_error" in terms:
+        return True
+  return False
+
+
 def _build_config(run_dir: str, env_cfg: dict[str, Any] | None) -> dict[str, Any]:
   """Build task-aware config.json from params/env.yaml and the gain record."""
   if not isinstance(env_cfg, dict):
@@ -481,6 +497,7 @@ def _build_config(run_dir: str, env_cfg: dict[str, Any] | None) -> dict[str, Any
       timestep = float(mujoco_cfg["timestep"])
     else:
       timestep = float(sim_cfg.get("timestep", 0.01))
+  config["sim_dt"] = timestep
   config["ctrl_dt"] = decimation * timestep
 
   observations = env_cfg.get("observations", {})
@@ -492,12 +509,27 @@ def _build_config(run_dir: str, env_cfg: dict[str, Any] | None) -> dict[str, Any
         config["history_len"] = history_len
 
   if config.get("control_mode") == "reference_residual":
-    from wuji_mjlab.tasks.pen_spin.config.wuji_hand2.hand2_constants import (
-      RIGHT_FINGER_JOINT_NAMES,
-    )
-
-    config["joint_order"] = list(RIGHT_FINGER_JOINT_NAMES)
-    config.update(recorded_gain_config(run_dir, config["joint_order"]))
+    expected_joints: list[str] | None = None
+    actions = env_cfg.get("actions")
+    commands = env_cfg.get("commands")
+    if isinstance(actions, dict) and isinstance(commands, dict):
+      for term_cfg in actions.values():
+        if isinstance(term_cfg, dict):
+          command_name = term_cfg.get("command_name")
+          if isinstance(command_name, str):
+            cmd_cfg = commands.get(command_name)
+            if isinstance(cmd_cfg, dict):
+              joint_names = cmd_cfg.get("joint_names")
+              if (
+                isinstance(joint_names, (list, tuple))
+                and joint_names
+                and all(isinstance(name, str) for name in joint_names)
+              ):
+                expected_joints = list(joint_names)
+          break
+    joint_order, gains = recorded_gain_record(run_dir, expected_joints)
+    config["joint_order"] = joint_order
+    config.update(gains)
 
   return config
 
@@ -508,11 +540,11 @@ def _config_path_for(onnx_path: str) -> str:
   return onnx_path + ".config.json"
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
   parser = argparse.ArgumentParser(description="Export policy checkpoint to ONNX")
   parser.add_argument("checkpoint", help="Path to model_*.pt checkpoint file")
   parser.add_argument("--filename", default="policy.onnx", help="Output ONNX filename")
-  args = parser.parse_args()
+  args = parser.parse_args(argv)
 
   checkpoint_path = args.checkpoint
   if not os.path.exists(checkpoint_path):
@@ -520,8 +552,14 @@ def main() -> None:
     sys.exit(1)
 
   run_dir = os.path.dirname(checkpoint_path)
-  agent_cfg = _load_yaml(os.path.join(run_dir, "params", "agent.yaml"))
   env_cfg = _load_yaml(os.path.join(run_dir, "params", "env.yaml"))
+  if _is_reorient_env_cfg(env_cfg):
+    from wuji_mjlab.tasks.reorient.tooling import onnx_export_core
+
+    onnx_export_core.main(argv)
+    return
+
+  agent_cfg = _load_yaml(os.path.join(run_dir, "params", "agent.yaml"))
   config = _build_config(run_dir, env_cfg)
 
   print(f"Loading checkpoint: {checkpoint_path}")

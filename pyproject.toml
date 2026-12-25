@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "wuji-mjlab"
-version = "2026.12.8"
+version = "2026.12.25"
 description = "Reinforcement learning and sim-to-real deployment for the WUJI Hand dexterous manipulation platform, built on mjlab and MuJoCo Warp."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -47,6 +47,11 @@ wuji_mjlab = [
   "assets/README.md",
   "assets/objects/aruco_pen250/textures/*.png",
   "assets/objects/aruco_pen250/xmls/*.xml",
+  "assets/objects/inhand_object/meshes/*.obj",
+  "assets/objects/inhand_object/textures/*.png",
+  "assets/objects/inhand_object/xmls/*.xml",
+  "assets/objects/wuji_hand2_jig/meshes/*.STL",
+  "tasks/pen_spin/data/recipe/*.json",
 ]
 
 [tool.pytest.ini_options]

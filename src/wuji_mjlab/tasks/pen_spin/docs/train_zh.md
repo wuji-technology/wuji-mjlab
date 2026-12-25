@@ -13,18 +13,25 @@ pixi run list-envs
 
 任务 ID 为 `WujiHand2_PenSpin`。
 
-转笔仿真使用 `wuji-hand2-2-description` 包中的已发布手套 MJCF `mjcf/right_with_glove.xml`。手套外壳按转笔自己的接触参数参与碰撞，厂商的全部接触排除都保留，手掌的 7 块外壳合并为一个凸包，与转方块相同。
+转笔仿真使用 `wuji-hand2-2-description` 包中的已发布手套 MJCF `mjcf/right_with_glove.xml`。手套外壳按转笔自己的接触参数参与碰撞，厂商的全部接触排除都保留，手掌的 7 块外壳合并为一个凸包，与转方块相同。训练环境默认同时启用腕部固定件与 5-box 校准治具台碰撞体。
 
 ## 数据集
 
-训练所需的动作数据随 [v2026.12.8 合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) 提供。下载并解压后，将 `pen_spin/data/rawdata/clips/` 复制到任务目录：
+训练所需的动作数据随 [v2026.12.25 合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip) 提供。下载并解压后，将 `pen_spin/data/rawdata/clips/` 复制到任务目录：
 
 ```bash
-# 需要 GitHub CLI（https://cli.github.com）和 unzip
+# 方式 A：GitHub CLI（https://cli.github.com）和 unzip
+gh release download v2026.12.25 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.12.25-assets.zip'
+
+# 方式 B：curl（无需登录 GitHub）
+curl -fLO https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip
+
 # release-assets 目录已是本版本时，跳过下面三条命令
-gh release download v2026.12.8 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.12.8-assets.zip'
-unzip wuji-mjlab-v2026.12.8-assets.zip
-mv -T wuji-mjlab-v2026.12.8-assets release-assets
+unzip wuji-mjlab-v2026.12.25-assets.zip
+if [ -e release-assets ]; then mv release-assets "release-assets.bak-$(date +%Y%m%d%H%M%S)"; fi
+mv -T wuji-mjlab-v2026.12.25-assets release-assets
+
+# 可复制到任务目录（或创建目录软链接），也可在命令行直接通过 clips_root 零拷贝指定：
 mkdir -p src/wuji_mjlab/tasks/pen_spin/data/rawdata
 cp -r release-assets/pen_spin/data/rawdata/clips src/wuji_mjlab/tasks/pen_spin/data/rawdata/
 ```
@@ -42,7 +49,7 @@ src/wuji_mjlab/tasks/pen_spin/data/
     └── 03_continuous_multi_axis.json
 ```
 
-轨迹以 NPZ 格式提供，帧间隔为 **0.02 s（50 Hz）**。将数据包中的 `clips/` 放入 `data/rawdata/`；保持 `index.json`、NPZ 文件名和内容不变。训练程序会根据索引读取轨迹并校验 SHA-256。片段放在包外时，用 `env.commands.motion.clips_root=<目录>` 指定目录，其下是 `03_continuous_multi_axis/index.json` 与对应的 `clip_*.npz`；路径不存在或 SHA-256 校验失败会直接报错，不会回退到包内路径。
+轨迹以 NPZ 格式提供，帧间隔为 **0.02 s（50 Hz）**。将数据包中的 `clips/` 放入 `data/rawdata/`；保持 `index.json`、NPZ 文件名和内容不变。训练程序会根据索引读取轨迹并校验 SHA-256。片段放在包外时，可直接零拷贝传入 `env.commands.motion.clips_root=release-assets/pen_spin/data/rawdata/clips`（`clips_root` 支持目录或指向目录的软链接，其下包含 `03_continuous_multi_axis/index.json` 与对应的 `clip_*.npz`）；路径不存在或 SHA-256 校验失败会直接报错，不会回退到包内路径。
 
 ## 启动训练
 
@@ -67,11 +74,19 @@ logs/rsl_rl/wuji_pen_spin_hand2/<时间>_<run_name>/
     └── env.yaml
 ```
 
-默认每 500 次迭代保存一次 checkpoint。保留完整训练目录。若使用 W&B，先显式设置 `WANDB_PROJECT` 和 `WANDB_API_KEY` 环境变量，并将 `--agent.logger tensorboard` 改为 `--agent.logger wandb`。缺失或空值会报错并停止训练，本机缓存登录凭据不能代替这些变量。TensorBoard 不需要这些变量。
+默认每 500 次迭代保存一次 checkpoint。保留完整训练目录。训练默认写入 TensorBoard，无需任何 W&B 凭据。若使用 W&B，请传入 `--agent.logger wandb`，通过 `WANDB_PROJECT`（优先）或 `--agent.wandb-project` 指定项目名，并配合 `WANDB_API_KEY`、本机 `wandb login` 或 `WANDB_MODE=offline`。
 
 ## 回放预训练或自行训练的策略
 
-以下以自行训练的结果为例，请将 `<run>` 和文件名替换为实际名称：
+直接从 `release-assets` 回放随包发布的预训练权重（远程 SSH 无桌面环境可加 `--viewer viser`，录视频可加 `--video True`）：
+
+```bash
+pixi run play --task WujiHand2_PenSpin \
+  --checkpoint-file release-assets/pen_spin/checkpoints/03_continuous_multi_axis/model.pt \
+  env.commands.motion.clips_root=release-assets/pen_spin/data/rawdata/clips
+```
+
+回放自行训练的结果时，请将 `<run>` 和文件名替换为实际名称：
 
 ```bash
 CHECKPOINT="logs/rsl_rl/wuji_pen_spin_hand2/<run>/model_3999.pt"
@@ -79,8 +94,6 @@ CHECKPOINT="logs/rsl_rl/wuji_pen_spin_hand2/<run>/model_3999.pt"
 pixi run play --task WujiHand2_PenSpin \
   --checkpoint-file "$CHECKPOINT"
 ```
-
-使用自己的训练结果时，将 `CHECKPOINT` 改为 `logs/rsl_rl/...` 下的 PT 文件。
 
 ## 导出 ONNX
 

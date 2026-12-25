@@ -8,7 +8,23 @@ Run all commands from the **repository root**. Hardware and printable resources 
 
 ## Policy
 
-Copy `pen_spin/checkpoints/` from the [v2026.12.8 asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) into `src/wuji_mjlab/tasks/pen_spin/data/checkpoints/`, preserving the directory and all companion files as shown below.
+Download and extract the [v2026.12.25 asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip) (skip if `release-assets/` already holds this release), then copy `pen_spin/checkpoints/` into `src/wuji_mjlab/tasks/pen_spin/data/checkpoints/`, preserving the directory and all companion files as shown below.
+
+```bash
+# Option A: GitHub CLI
+gh release download v2026.12.25 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.12.25-assets.zip'
+
+# Option B: curl (no GitHub login required)
+curl -fLO https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip
+
+unzip wuji-mjlab-v2026.12.25-assets.zip
+if [ -e release-assets ]; then mv release-assets "release-assets.bak-$(date +%Y%m%d%H%M%S)"; fi
+mv -T wuji-mjlab-v2026.12.25-assets release-assets
+
+# Copy checkpoints into the task directory
+mkdir -p src/wuji_mjlab/tasks/pen_spin/data
+cp -r release-assets/pen_spin/checkpoints src/wuji_mjlab/tasks/pen_spin/data/
+```
 
 ```text
 src/wuji_mjlab/tasks/pen_spin/data/checkpoints/03_continuous_multi_axis/
@@ -35,7 +51,7 @@ A policy without these fields is rejected at load, with a message to use a polic
 
 ## Hardware and environment
 
-Prepare WUJI Hand 2, a 250 mm tagged pen, a wrist AprilTag, a Hikrobot camera and the vendor MVS SDK. The pen has a 178 mm exposed shaft and a 14.9 mm shaft diameter. The hand must run firmware 3.1.0 or later on the main controller and the joints; see the [upgrade guide](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade). After connecting, `pen-policy` checks the firmware version and stops with an upgrade hint if it is older. It then switches the hand to MIT_V2, writes the gains and torque limits from the policy's `config.json`, reads them back and powers the hand only when every value matches. The deployment environment pins `wuji_sdk` 2026.11.23. Install the separate deployment environment:
+Prepare WUJI Hand 2, a 250 mm tagged pen, a wrist AprilTag, a Hikrobot camera and the vendor MVS SDK. The pen has a 178 mm exposed shaft and a 14.9 mm shaft diameter. The hand requires firmware 3.1.0 or later (minimum) on the main controller and the joints, and we recommend upgrading to 3.3.1 (`3.3.0+`) for compatibility with `wuji_sdk` 2026.12.21 and this release's torque limits; see the [upgrade guide](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade). After connecting, `pen-policy` checks the firmware version and stops with an upgrade hint if it is older than 3.1.0. It then switches the hand to MIT_V2, writes the gains and torque limits from the policy's `config.json`, reads them back and powers the hand only when every value matches. The deployment environment pins `wuji_sdk` 2026.12.21. Install the separate deployment environment:
 
 ```bash
 pixi install -e pen-spin-deploy
@@ -80,7 +96,7 @@ Run only one policy process per hand; stop the previous policy before starting a
 
 `--motion` selects one supplied `.npz` trajectory. Use `--hand-sn "<serial>"` to select a device when multiple hands are connected.
 
-`pen-sim` is an optional standalone read-only observer for checking observations before policy startup.
+`pen-sim` is an optional standalone read-only observer for checking observations before policy startup. Both `pen-policy` and `pen-sim` enable high-quality studio rendering by default (hiding collision geoms and debug coordinate axes). If you hit GPU performance issues on integrated graphics or low-spec machines, or need the debug coordinate axes and collision geoms to troubleshoot calibration alignment, pass `--no-hq-render` to switch back to the raw low-load debug view.
 
 **The control process drives the physical hand: clear its motion area before startup.** It moves slowly toward the initial hand pose, then enters `FROZEN`:
 

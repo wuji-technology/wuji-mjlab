@@ -93,6 +93,13 @@ class WorldFrame:
     return self.R_cw @ R_cam, self.R_cw @ t_cam + self.t_cw
 
 
+def _init_synthetic_world(world: WorldFrame) -> None:
+  R_wc = np.eye(3, dtype=np.float64)
+  t_wc = np.array([0.0, 0.05, 0.32], dtype=np.float64)
+  world.R_cw = R_wc.T
+  world.t_cw = -R_wc.T @ t_wc
+
+
 @lru_cache(maxsize=1)
 def _world_tag_detectors():
   import cv2
@@ -345,6 +352,8 @@ def main() -> int:
           "(--no-world-tag); the policy expects the wrist-tag frame.")
 
   if args.source == "synthetic":
+    if not args.no_world_tag:
+      _init_synthetic_world(world)
     frames = _synthetic_frames(K, dist, args.rate_hz, est.layout)
   elif args.source == "video":
     cap = cv2.VideoCapture(args.video if args.video else 0)
@@ -493,6 +502,8 @@ def main() -> int:
           break
         if k == ord("w"):
           world.reset()
+          if args.source == "synthetic" and not args.no_world_tag:
+            _init_synthetic_world(world)
           print("[pen observer] resampling the world frame")
         if k == ord("s"):
           selector.begin()

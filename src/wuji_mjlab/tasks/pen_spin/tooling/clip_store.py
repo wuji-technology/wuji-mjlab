@@ -55,12 +55,24 @@ def discover_clip_groups(
   *,
   verify_hashes: bool = False,
 ) -> tuple[ClipGroup, ...]:
-  root = (_DEFAULT_CLIPS_ROOT if clips_root is None else Path(clips_root)).expanduser()
-  if root.is_symlink() or not root.is_dir():
-    raise ValueError(f"clip root must be a real directory: {root}")
+  raw_root = (
+    _DEFAULT_CLIPS_ROOT if clips_root is None else Path(clips_root)
+  ).expanduser()
+  if not raw_root.exists():
+    raise ValueError(
+      f"clip root does not exist: {raw_root}. "
+      "Extract the release asset bundle and either copy clips with "
+      "`mkdir -p src/wuji_mjlab/tasks/pen_spin/data/rawdata && "
+      "cp -r release-assets/pen_spin/data/rawdata/clips "
+      "src/wuji_mjlab/tasks/pen_spin/data/rawdata/` or pass "
+      "`env.commands.motion.clips_root=release-assets/pen_spin/data/rawdata/clips`."
+    )
+  if not raw_root.is_dir():
+    raise ValueError(f"clip root must be a directory: {raw_root}")
+  root = raw_root.resolve()
 
   groups = tuple(
-    _read_group(path, verify_hashes=verify_hashes)
+    _read_group(path, verify_hashes=verify_hashes, root=root)
     for path in _sorted_directories(root, "clip group")
   )
   if not groups:
@@ -68,8 +80,8 @@ def discover_clip_groups(
   return groups
 
 
-def _read_group(group_root: Path, *, verify_hashes: bool) -> ClipGroup:
-  payload = _read_json(group_root / "index.json", "clip group index")
+def _read_group(group_root: Path, *, verify_hashes: bool, root: Path) -> ClipGroup:
+  payload = _read_json(group_root / "index.json", "clip group index", root=root)
   require_fields(payload, _INDEX_FIELDS, set(), group_root / "index.json")
 
   group_id = require_component(payload["group_id"], "group ID")
@@ -114,7 +126,7 @@ def _read_group(group_root: Path, *, verify_hashes: bool) -> ClipGroup:
       raise ValueError(
         f"clip sha256 must be lowercase hexadecimal: {group_root / filename}"
       )
-    path = _require_regular_file(group_root / filename, "clip file")
+    path = _require_regular_file(group_root / filename, "clip file", root=root)
     if verify_hashes and _sha256(path) != expected_hash:
       raise ValueError(f"clip SHA-256 mismatch: {path}")
     if filename in indexed_files:
@@ -129,7 +141,7 @@ def _read_group(group_root: Path, *, verify_hashes: bool) -> ClipGroup:
     )
 
   actual_files = {
-    path.name for path in _sorted_regular_files(group_root, suffix=".npz")
+    path.name for path in _sorted_regular_files(group_root, suffix=".npz", root=root)
   }
   if indexed_files != actual_files:
     missing = sorted(indexed_files - actual_files)
@@ -190,28 +202,37 @@ def _sorted_directories(root: Path, description: str) -> tuple[Path, ...]:
     if path.is_symlink():
       raise ValueError(f"{description} cannot be a symlink: {path}")
     if path.is_dir():
+      if not path.resolve().is_relative_to(root):
+        raise ValueError(f"{description} escapes clip root: {path}")
       entries.append(path)
   return tuple(sorted(entries, key=lambda path: path.name.encode("utf-8")))
 
 
-def _sorted_regular_files(root: Path, *, suffix: str) -> tuple[Path, ...]:
+def _sorted_regular_files(
+  group_root: Path, *, suffix: str, root: Path
+) -> tuple[Path, ...]:
   files: list[Path] = []
-  for path in root.iterdir():
+  for path in group_root.iterdir():
     if path.is_symlink():
       raise ValueError(f"clip catalog content cannot be a symlink: {path}")
     if path.is_file() and path.suffix == suffix:
+      if not path.resolve().is_relative_to(root):
+        raise ValueError(f"clip catalog content escapes clip root: {path}")
       files.append(path)
   return tuple(sorted(files, key=lambda path: path.name.encode("utf-8")))
 
 
-def _require_regular_file(path: Path, description: str) -> Path:
+def _require_regular_file(path: Path, description: str, *, root: Path) -> Path:
   if path.is_symlink() or not path.is_file():
     raise ValueError(f"{description} is missing or not a regular file: {path}")
-  return path.resolve()
+  resolved = path.resolve()
+  if not resolved.is_relative_to(root):
+    raise ValueError(f"{description} escapes clip root: {path}")
+  return resolved
 
 
-def _read_json(path: Path, description: str) -> dict:
-  path = _require_regular_file(path, description)
+def _read_json(path: Path, description: str, *, root: Path) -> dict:
+  path = _require_regular_file(path, description, root=root)
   try:
     payload = json.loads(path.read_text())
   except (OSError, json.JSONDecodeError) as exc:

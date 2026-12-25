@@ -159,6 +159,30 @@ class _Publisher:
     self._sock.close(0)
 
 
+class CubePublisher(_Publisher):
+  """Publish cube poses in the tag frame."""
+  def __init__(self, port: int | None = None):
+    """Start publishing cube pose messages."""
+    super().__init__(cube_port() if port is None else port)
+
+  def publish(self, pos_tag: np.ndarray, quat_wxyz: np.ndarray, frame: int = 0) -> None:
+    """Publish one cube pose with scipy (x, y, z, w) orientation on the wire."""
+    now = time.time()
+    px, py, pz = (float(v) for v in pos_tag)
+    qw, qx, qy, qz = (float(v) for v in quat_wxyz)
+    self._send({
+      "timestamp": now,
+      "frame": int(frame),
+      "world_detected": True,
+      "world_fixed": True,
+      "cube1": {
+        "position": {"x": px, "y": py, "z": pz},
+        "orientation": {"x": qx, "y": qy, "z": qz, "w": qw},
+        "timestamp": now,
+      },
+    })
+
+
 class GoalPublisher(_Publisher):
   """Publish goal orientations in the tag frame."""
   def __init__(self, port: int | None = None):
