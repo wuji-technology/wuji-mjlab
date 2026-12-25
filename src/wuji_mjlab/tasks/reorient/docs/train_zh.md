@@ -11,23 +11,28 @@
 | `WujiHand_Reorient` | WUJI Hand 1，右手，20 Hz |
 | `WujiHand2_Reorient` | WUJI Hand 2（已发布手套模型），右手，50 Hz |
 
-WUJI Hand 2 使用 PyPI 包 [wuji-hand2-2-description](https://pypi.org/project/wuji-hand2-2-description/2026.11.26/) 中的已发布手套 MJCF `mjcf/right_with_glove.xml`，
+WUJI Hand 2 使用 PyPI 包 [wuji-hand2-2-description](https://pypi.org/project/wuji-hand2-2-description/2026.12.21/) 中的已发布手套 MJCF `mjcf/right_with_glove.xml`，
 与转笔相同。
 上游底座是实体根节点，工装与腕部标签附着在该节点；
 `palm_rot_6d` 观测读取手掌 body，而不是实体根节点。详见[资源加载说明](../../../assets/README.md)。
 
 ## 开始训练
 
-`WujiHand2_Reorient` 的默认配置：16,384 个环境、
+`WujiHand2_Reorient` 的默认配置：8,192 个环境、
+200 Hz 物理仿真（`sim_dt=0.005`、`decimation=4`，50 Hz 控制）、
 每环境 50 步、PPO 4 个 epoch、32 个 mini-batch、固定学习率 `1.5e-4`、
 扰动 ramp-up `0.6`、4,000 次迭代、256x1 GRU actor 加 MLP head、MLP critic、
-policy history length 1，以及 EMA alpha `0.3`。默认日志写入 TensorBoard。`WujiHand_Reorient`（WUJI Hand 1）默认写入 W&B；加 `--agent.logger tensorboard` 改用 TensorBoard。
+policy history length 1，以及 EMA alpha `0.3`。`WujiHand2_Reorient` 与
+`WujiHand_Reorient` 默认均写入 TensorBoard。
 
-如需使用 W&B，请传入 `--agent.logger wandb`，并显式设置 `WANDB_PROJECT`
-和 `WANDB_API_KEY`。变量缺失或为空会报错停止训练；本机缓存登录凭据不能替代：
+如需使用 W&B，请传入 `--agent.logger wandb`，通过 `WANDB_PROJECT`（优先）或
+`--agent.wandb-project` 指定项目名，并配合 `WANDB_API_KEY`、本机 `wandb login`
+或 `WANDB_MODE=offline`：
 
 ```bash
 export WANDB_PROJECT=your-wandb-project
+# 或传入 --agent.wandb-project your-wandb-project
+# 认证可使用 WANDB_API_KEY、本机 `wandb login` 或 WANDB_MODE=offline
 read -rsp "W&B API key: " WANDB_API_KEY
 export WANDB_API_KEY
 pixi run train --task WujiHand2_Reorient --agent.logger wandb --agent.upload-model False
@@ -61,8 +66,8 @@ pixi run play --task WujiHand2_Reorient --checkpoint-file "<path-to-ckpt.pt>"
 WUJI Hand 2 导出要求 checkpoint 来自手套任务 `WujiHand2_Reorient`。
 
 ```bash
-# 导出 policy.onnx 与配套 config.json 到 checkpoint 所在目录
-pixi run python -m wuji_mjlab.tasks.reorient.scripts.export_onnx "<path-to-ckpt.pt>"
+# 统一导出入口：自动识别 Reorient 运行并导出 policy.onnx（含 wuji_policy_identity 元数据）与配套 config.json
+pixi run export-onnx "<path-to-ckpt.pt>"
 ```
 
 `--filename` 可指定导出 ONNX 的相对文件名。配置写在 ONNX 旁边：文件名为 `policy.onnx` 时是 `config.json`，其他文件名则是 `<文件名>.config.json`（例如 `policy_hand2_right.onnx.config.json`），所以多份策略可以放在同一目录。保留与策略一起导出的配置。
@@ -80,10 +85,11 @@ WUJI Hand 2 的导出还会往 `config.json` 写入三个增益字段，部署�
 
 独立导出器支持 MLP 和现代 `RNNModel` GRU actor checkpoint，无需创建训练环境。
 GRU 导出需要运行目录中的 `params/agent.yaml`，用它恢复 actor 结构、观测归一化和
-输出分布，并严格加载完整 actor state。也要保留 `params/env.yaml`：任务导出器
+输出分布，并严格加载完整 actor state。也要保留 `params/env.yaml`：导出器
 从中读取 `history_len`、控制参数及写入 ONNX metadata 的 Hand 2 策略身份。
-通用入口 `wuji_mjlab.rl.onnx_export` 同样支持 GRU；需要 reorient 策略身份时，
-请使用上面的任务专用入口。
+统一入口 `pixi run export-onnx`（`wuji_mjlab.rl.onnx_export`）会自动识别
+Reorient 运行并转发到 Reorient 导出器，写入 `wuji_policy_identity` 与 Hand 2
+执行器增益。
 
 actor-only Hand 2 GRU 运行的图接口均为 float32：输入 `obs [1,69]`、
 `h_in [1,1,256]`，输出 `actions [1,20]`、`h_out [1,1,256]`。
@@ -113,16 +119,19 @@ GRU 配置还包含顶层 `episode_length_s`，从 `params/env.yaml` 原值读�
 
 ## 评测
 
+无桌面/无显示器服务器请加 `--no-viewer`（参考紧邻的无窗口命令）。省略 `--hand`、`--success-hold-steps` 或 `--goal-switch-delay` 时，脚本会从配套 `config.json` 自动推断（WUJI Hand 2 为 `hand2` / `13` / `50`；WUJI Hand 1 为 `hand1` / `5` / `20`）。`--seed` 默认为 `0` 以保证目标序列可复现（传 `--seed none` 可关闭固定种子）。
+
 ```bash
-# WUJI Hand 2 评测必须加 --hand hand2；WUJI Hand 1 使用 --hand hand1
-pixi run python -m wuji_mjlab.tasks.reorient.scripts.eval_success_rate "<path-to-policy.onnx>" --hand hand2
+# 交互式评测（从 config.json 自动推断 hand2 / hold=13 / delay=50）
+pixi run python -m wuji_mjlab.tasks.reorient.scripts.eval_success_rate "<path-to-policy.onnx>"
 
 # 无窗口评测并保存 JSON 结果
 pixi run python -m wuji_mjlab.tasks.reorient.scripts.eval_success_rate "<path-to-policy.onnx>" \
-  --hand hand2 --num-trials 100 --no-viewer --json-output "artifacts/eval/<run>/result.json"
+  --hand hand2 --success-hold-steps 13 --goal-switch-delay 50 --seed 0 \
+  --num-trials 100 --no-viewer --json-output "artifacts/eval/<run>/result.json"
 ```
 
-将 `<run>` 替换为本次评测的运行名。`--json-output` 指定结构化 JSON 的路径；`cube_motion_log.csv` 和 `eval_results.json` 也写入同一父目录，目录会自动创建。不传该参数时，配套文件写在 ONNX 模型旁。不同评测运行请使用不同目录。
+将 `<run>` 替换为本次评测的运行名。`--json-output` 指定结构化 JSON 的路径；`cube_motion_log.csv` 和 `eval_results.json` 也写入同一父目录，目录会自动创建。未传 `--json-output` 时，伴生文件会写入系统临时目录下的独立子目录（`<tempdir>/wuji-reorient-eval/...`），不会污染模型目录。不同评测运行请使用不同目录。
 
 ## 开发参考
 
@@ -155,7 +164,7 @@ pixi run python -m wuji_mjlab.tasks.reorient.scripts.view_task WujiHand2_Reorien
   - `__init__.py` — 任务注册。
 - `config/wuji_hand2/` — WUJI Hand 2 配置。
   - `env_cfgs.py` — 环境与回放配置。
-  - `hand2_constants.py` — L1-L3 碰撞胶囊表、执行器增益与力限表及机器人/方块初始位姿常量。
+  - `hand2_constants.py` — link1–link3 碰撞胶囊表、执行器增益与力限表及机器人/方块初始位姿常量。
   - `hand2_overrides.py` — 装置模型注入、物理参数、执行器增益与力限应用、软外壳碰撞覆盖与手掌外壳凸包。
   - `rsl_rl/ppo.py` — PPO 训练器配置。
   - `__init__.py` — 任务注册。
@@ -191,8 +200,8 @@ pixi run python -m wuji_mjlab.tasks.reorient.scripts.view_task WujiHand2_Reorien
 **已注册的任务 ID**（见 `config/wuji_hand/__init__.py` 与
 `config/wuji_hand2/__init__.py`）：
 - `WujiHand_Reorient` — WUJI Hand 1，右手，20 Hz
-- `WujiHand2_Reorient` — WUJI Hand 2（已发布手套模型），右手，50 Hz
-  部署配方（`decimation=2`）
+- `WujiHand2_Reorient` — WUJI Hand 2（已发布手套模型），右手，200 Hz
+  物理 / 50 Hz 控制部署配方（`decimation=4`）
 
 **通过程序调用评测**（无需命令行，适合批量评测）：
 
@@ -204,6 +213,9 @@ result = run_eval(
   EvalConfig(
     onnx_path=Path("logs/rsl_rl/wuji_reorient_hand2/<run>/policy.onnx"),
     hand="hand2",
+    success_hold_steps=13,
+    goal_switch_delay=50,
+    seed=0,
     num_trials=50,
     no_viewer=True,
   )

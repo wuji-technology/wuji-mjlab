@@ -9,8 +9,10 @@ names below are the SDK-facing contract:
       .read_joint_upper_limit() (5,4)    <- hand MJCF joint ranges
       .read_joint_lower_limit() (5,4)       (hand.xml-consistent, so the
       .read_joint_actual_position() (5,4)    SDK<->MuJoCo identity check holds)
+      .read_joint_actual_velocity() (5,4)
       .write_joint_enabled(bool)
       .realtime_controller(...) ctx      ~ ctrl.get_joint_actual_position()
+                                           ctrl.get_joint_actual_velocity()
                                            ctrl.set_joint_target_position(5x4)
 
 The hand runs in the SDK's MIT_V2 control mode only, which needs firmware 3.1.0
@@ -104,6 +106,9 @@ class _Hand2Controller:
     def get_joint_actual_position(self) -> np.ndarray:
         return self._hand.read_joint_actual_position()
 
+    def get_joint_actual_velocity(self) -> np.ndarray:
+        return self._hand.read_joint_actual_velocity()
+
     def set_joint_target_position(self, target) -> None:
         self._hand._write_target(np.asarray(target, dtype=np.float64).reshape(20))
 
@@ -164,7 +169,12 @@ class Hand2Compat:
         self._lower = lims[:, 0].reshape(5, 4).copy()
         self._upper = lims[:, 1].reshape(5, 4).copy()
 
-        self._latest = np.zeros(20, dtype=np.float64)
+        self._latest = np.zeros(NUM_JOINTS, dtype=np.float64)
+        # Swapped atomically as (vel_or_none, invalid_indices) so readers never see torn velocity frames.
+        self._vel_state: tuple[np.ndarray | None, tuple[int, ...]] = (
+            None,
+            tuple(range(NUM_JOINTS)),
+        )
         self._got_state = False
         # (frames received, ext_state per joint of the latest frame); one tuple so
         # the main thread reads a consistent pair while the SDK thread replaces it.
@@ -215,6 +225,16 @@ class Hand2Compat:
 
     def read_joint_actual_position(self) -> np.ndarray:
         return self._latest.reshape(5, 4).copy()
+
+    def read_joint_actual_velocity(self) -> np.ndarray:
+        vel, invalid = self._vel_state
+        if vel is None:
+            details = [_joint_name(i) for i in invalid]
+            raise RuntimeError(
+                "[hand2] incomplete joint velocity feedback from latest joint_states "
+                f"frame: {_summarize(details)}"
+            )
+        return vel.reshape(5, 4).copy()
 
     def write_joint_enabled(self, enabled) -> None:
         # callers pass an array/bool; any truthy -> energize, falsy -> limp.
@@ -434,10 +454,14 @@ class Hand2Compat:
 
     def _on_state(self, frame) -> None:
         q = self._latest
+        dq = np.full(NUM_JOINTS, np.nan, dtype=np.float64)
         for e in frame.joints:
             index = _joint_index(e.nid)
             if index is not None:
                 q[index] = e.position
+                dq[index] = e.velocity
+        invalid = tuple(i for i in range(NUM_JOINTS) if not math.isfinite(float(dq[i])))
+        self._vel_state = (None, invalid) if invalid else (dq, ())
         self._got_state = True
 
     def _on_diagnostics(self, frame) -> None:

@@ -10,8 +10,8 @@
 
 | 策略 | 下载链接 | 包内位置 |
 |---|---|---|
-| WUJI Hand 1 · Reorient | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) | `reorient/checkpoints/hand1/` |
-| WUJI Hand 2 · Reorient | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) | `reorient/checkpoints/hand2/` |
+| WUJI Hand 1 · Reorient | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip) | `reorient/checkpoints/hand1/` |
+| WUJI Hand 2 · Reorient | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip) | `reorient/checkpoints/hand2/` |
 
 策略推理使用 **numpy + onnxruntime**，部署时不导入 torch/mjlab。
 GRU 部署另外使用 MuJoCo 的 CPU 正运动学检测掉块清状态事件，不推进仿真、
@@ -21,15 +21,15 @@ GRU 部署另外使用 MuJoCo 的 CPU 正运动学检测掉块清状态事件，
 |---|---|---|
 | 驱动 | `wujihandpy` | `wuji_sdk` |
 
-Gen2 渲染与模型校验使用 PyPI 包 [wuji-hand2-2-description](https://pypi.org/project/wuji-hand2-2-description/2026.11.26/) 中的已发布手套 MJCF
+Gen2 渲染与模型校验使用 PyPI 包 [wuji-hand2-2-description](https://pypi.org/project/wuji-hand2-2-description/2026.12.21/) 中的已发布手套 MJCF
 `mjcf/right_with_glove.xml`，与转笔使用的相同。
 新导出的 WUJI Hand 2 策略必须来自 50 Hz 手套任务，详见[导出 ONNX](train_zh.md#导出-onnx)。
 
-策略权重与源码分开提供，资源包入口： [`wuji-mjlab` release `v2026.12.8`](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.12.8)。
+策略权重与源码分开提供，资源包入口： [`wuji-mjlab` release `v2026.12.25`](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.12.25)。
 
 **WUJI Hand 2 部署以 MIT_V2 驱动手，并从策略的 `config.json` 读取增益与力矩上限。** 缺少这些字段的 WUJI Hand 2 策略会被拒绝；请使用本 release 资源包中的策略，或用本 release 的代码训练并导出你自己的策略。
 
-**跑 `--gen 1` 需要已发布的 gen1 策略——它未随本仓提交，见下文「策略」一节。**
+**跑 `--gen 1` 需要已发布的 gen1 策略——它未随本仓提交，见下文[策略](#策略不纳入-git-追踪)一节。**
 
 ## 架构：3 个 ZMQ 进程
 
@@ -71,8 +71,7 @@ pixi install -e reorient-deploy
 
 环境对主机有 glibc 下限，另有一个依赖根本不在 PyPI 上：
 
-- **主机 glibc ≥ 2.28**：`reorient-deploy` 里最宽的 wheel 标签是 `manylinux_2_28`
-  （`opencv-contrib-python`、`glfw`、`wujihandpy`）；`wuji_sdk` 本身是 `manylinux_2_17`。
+- **主机 glibc ≥ 2.34**（如 Ubuntu 22.04+）：与 `pixi.toml` 的工作区平台约束一致。
 - **Hikvision MVS 相机 SDK**（`MvImport`）是厂商安装包，不在 PyPI 上。
   请从 https://www.hikrobotics.com 安装。它只在
   `cube_world_observer.py` / `camera_calibrate.py`（相机路径）时需要——
@@ -80,8 +79,9 @@ pixi install -e reorient-deploy
 
 各代手的前提：
 
-- **WUJI Hand 2** 需要主控与关节固件均为 3.1.0 或更高，以及 `wuji_sdk` 2026.11.23
-  （由 `reorient-deploy` 环境钉住）。固件更旧时，连接阶段即被拒绝；请按
+- **WUJI Hand 2** 最低要求主控与关节固件均为 **3.1.0 或更高**，推荐升级至最新固件
+  **3.3.1**（`3.3.0+`），以匹配 `wuji_sdk` 2026.12.21（由 `reorient-deploy` 环境钉住）
+  与本版固件力矩上限。固件低于 3.1.0 时连接阶段即被拒绝；请按
   [WUJI Hand Upgrader 升级说明](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade)升级。
 - **WUJI Hand 1** 从 `wuji-description` 子模块读取模型，该子模块默认不拉取。运行任何
   `--gen 1` 命令之前（包括 [端到端验证](#wuji-hand-1-端到端验证)），先执行
@@ -92,12 +92,18 @@ pixi install -e reorient-deploy
 策略/手部脚本接收 `--gen {1,2}`（默认 2）
 和 `--hand right`。相机观测程序（`vision`）与代际无关（无 `--gen`）。
 
-先下载并解压[合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip)。每代手使用各自目录中的 `policy.onnx` 与 `config.json`，保持两者在同一目录；不要混用。已按硬件搭建文档解压本版本时可跳过下载。
+先下载并解压[合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip)。每代手使用各自目录中的 `policy.onnx` 与 `config.json`，保持两者在同一目录；不要混用。已按硬件搭建文档解压本版本时可跳过下载。
 
 ```bash
-gh release download v2026.12.8 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.12.8-assets.zip'
-unzip wuji-mjlab-v2026.12.8-assets.zip
-mv -T wuji-mjlab-v2026.12.8-assets release-assets
+# 方式 A：GitHub CLI
+gh release download v2026.12.25 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.12.25-assets.zip'
+
+# 方式 B：curl（无需登录 GitHub）
+curl -fLO https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip
+
+unzip wuji-mjlab-v2026.12.25-assets.zip
+if [ -e release-assets ]; then mv release-assets "release-assets.bak-$(date +%Y%m%d%H%M%S)"; fi
+mv -T wuji-mjlab-v2026.12.25-assets release-assets
 ```
 
 ### 1. 启动相机观测
@@ -112,8 +118,8 @@ pixi run -e reorient-deploy vision -- --cube path/to/cube_tags.json
 
 ### 2. 启动策略控制
 
-WUJI Hand 2 只在 `wuji_sdk` 的 MIT_V2 控制模式下运行，要求主控与关节固件均为
-3.1.0 或更高，升级说明见[安装](#安装)。连接后，`play-real` 先检查固件版本，低于
+WUJI Hand 2 只在 `wuji_sdk` 的 MIT_V2 控制模式下运行，最低要求主控与关节固件均为
+3.1.0 或更高，推荐升级至 3.3.1（`3.3.0+`），升级说明见[安装](#安装)。连接后，`play-real` 先检查固件版本，低于
 3.1.0 就报错退出并提示升级；随后把手切到 MIT_V2，写入逐关节的刚度、阻尼与力矩上限，
 逐项读回核对，全部一致才给手上电。
 
@@ -133,11 +139,15 @@ WUJI Hand 2 只在 `wuji_sdk` 的 MIT_V2 控制模式下运行，要求主控与
 ```bash
 pixi run -e reorient-deploy play-real -- --gen 2 --hand right \
   --ckpt release-assets/reorient/checkpoints/hand2/policy.onnx
-# 或者，无硬件：
+# 或者，无硬件（仍订阅 ZMQ:5555 上的实时视觉观测）：
 pixi run -e reorient-deploy play-real -- --gen 2 --hand right --mock \
   --ckpt release-assets/reorient/checkpoints/hand2/policy.onnx
-
+# 或者，无相机且无硬件的端到端链路冒烟：
+pixi run -e reorient-deploy play-real -- --gen 2 --hand right --mock --mock-cube \
+  --ckpt release-assets/reorient/checkpoints/hand2/policy.onnx
 ```
+
+`--mock-cube` 仅允许与 `--mock` 同时开启（不带 `--mock` 会直接报错拒绝，避免合成位姿驱动真机）。该模式在腕部标签坐标系下合成掌内慢旋方块位姿喂入 `ObsAssembler`，并通过 ZMQ 发布，方便在无相机、无手部硬件时校验观测、ONNX 推理与 ZMQ 链路。
 
 每次运行都会在退出时保存逐拍日志（观测、动作、目标、编码器、方块位姿、目标姿态），
 并在启动时打印路径：
@@ -152,15 +162,16 @@ pixi run -e reorient-deploy play-real -- --gen 2 --hand right --mock \
 
 ```bash
 pixi run -e reorient-deploy render -- --gen 2 --hand right
-
 ```
+
+镜像窗口默认启用高质量渲染（多光源柔光箱、浅银灰细格地面，并隐藏碰撞壳与调试坐标轴）。若在低配或核显机器上遇到性能问题，或需要查看调试坐标轴/碰撞壳排查标定对齐，可附加 `--no-hq-render` 切回原始低负载调试渲染。
 
 ### 其他工具
 
 ```bash
 # 让手平滑回到默认抓握姿态
 # （--ckpt 默认是 deploy/reorient/policies/policy_hand{gen}_{hand}.onnx；WUJI Hand 2 的保持增益
-# 与力矩上限来自该策略的 config.json）
+# 与力矩上限来自该策略的 config.json；WUJI Hand 1（--gen 1）不可传 --ckpt，传了会报错）
 pixi run -e reorient-deploy home -- --gen 2 --hand right --ckpt release-assets/reorient/checkpoints/hand2/policy.onnx
 
 # 离线预检：依赖、SDK、策略 IO；WUJI Hand 2 另检查三个增益字段
@@ -187,7 +198,6 @@ checkpoint 导出方法见[导出 ONNX](train_zh.md#导出-onnx)。
 指向任意一个同时含这两者的目录——例如某次训练 运行的日志目录：
 
 ```bash
-mkdir -p deploy/reorient/policies
 pixi run -e reorient-deploy play-real -- --gen 2 --hand right \
     --ckpt "logs/rsl_rl/wuji_reorient_hand2/<run>/policy.onnx"
 ```
@@ -325,7 +335,7 @@ pixi run -e reorient-deploy python deploy/reorient/scripts/render_viewer.py --ge
 
 重点检查以下问题：
 
-- **坐标轴不一致**：绕某一轴旋转实物，渲染方块应绕同一轴旋转。镜像运动或相差 90° 通常表示 `cube_tags.json::face_rotations` 或标签粘贴方向有误。
+- **坐标轴不一致**：绕某一轴旋转实物，渲染方块应绕同一轴旋转（需要显示坐标轴时可加 `--no-hq-render`）。镜像运动或相差 90° 通常表示 `cube_tags.json::face_rotations` 或标签粘贴方向有误。
 - **位置偏移**：把方块放在掌心中央，渲染方块也应位于掌心。偏差超过 2 cm 时，检查搭建文档中的[手部安装](setup_zh.md#51-手部安装)与[相机内参](setup_zh.md#6-相机内参标定)。
 - **延迟或抖动**：对照搭建文档的[位姿观测排查](setup_zh.md#7-位姿观测排查)检查滤波参数。
 
@@ -354,7 +364,7 @@ pixi run -e reorient-deploy play-real -- --gen 1 --hand right \
 | 始终检测不到腕部标签 | 光照、标签系列、ID 或尺寸不正确 | 确认 AprilTag36h11、ID 0、检测尺寸 50.4 mm，并改善光照 |
 | `World Sampling` 采样无法完成 | 腕部标签过小或模糊 | 调整位置，使标签宽度至少约 80 像素，并重新对焦 |
 | 频繁丢失方块 | 重投影误差超过阈值 | 重新[标定内参](setup_zh.md#6-相机内参标定)，并按[方块位姿可视化检查](#4-检查方块位姿可视化)检查标签面映射 |
-| 策略第一步就明显偏离 | 标签方向与配置不一致 | 修正 `face_rotations` 或相应标签的粘贴方向 |
+| 策略第一步就明显偏离 | [方块位姿可视化检查](#4-检查方块位姿可视化)中发现标签方向与配置不一致 | 修正 `cube_tags.json::face_rotations` 或相应标签的粘贴方向 |
 | 运行时手部抖动 | 控制参数不匹配 | 分别检查 ONNX 配套配置的 `ctrl_dt` 和 `control.yaml::control.servo_hz`。WUJI Hand 1 的低通截止频率由 `hand1.py` 的 `lowpass_cutoff` 定义，默认 3.0 Hz，无 YAML 或命令行设置；WUJI Hand 2 在 `wuji_sdk` 的 MIT_V2 下运行，没有该低通设置。 |
 | 镜像窗口中的手保持默认姿态，显示 `joints=NO` | 没有进程发布关节状态 | 启动 `play-real`，检查 `control.yaml::zmq.joint_port`，默认端口为 5557 |
 | WUJI Hand 2 连接时因固件报错退出 | 固件低于 3.1.0 | 按 [WUJI Hand Upgrader 升级说明](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade)升级 |

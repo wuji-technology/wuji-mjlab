@@ -148,13 +148,15 @@ def _run_train(task_id: str, cfg: TrainConfig, log_dir: Path) -> None:
   if rank == 0:
     dump_yaml(log_dir / "params" / "env.yaml", env_cfg)
     dump_yaml(log_dir / "params" / "agent.yaml", agent_cfg)
-    # Exports take the gains they write from this record; the actuators of
-    # upstream example tasks need not be position servos.
-    if task_id.startswith("Wuji"):
-      gain_record = write_gain_record(
-        env.unwrapped.scene, env.unwrapped.sim.mj_model, log_dir
-      )
-      print(f"[INFO] Recorded actuator gains: {gain_record}")
+    if "robot" in env.unwrapped.scene.entities:
+      try:
+        gain_record = write_gain_record(
+          env.unwrapped.scene, env.unwrapped.sim.mj_model, log_dir
+        )
+      except ValueError as exc:
+        print(f"[INFO] Skipping actuator gain record: {exc}")
+      else:
+        print(f"[INFO] Recorded actuator gains: {gain_record}")
 
   runner = runner_cls(env, agent_cfg, str(log_dir), device)
 
@@ -185,7 +187,7 @@ def _launch_training(task_id: str, cfg: TrainConfig) -> None:
     os.environ["CUDA_VISIBLE_DEVICES"] = ""
   else:
     os.environ["CUDA_VISIBLE_DEVICES"] = ",".join(map(str, selected_gpus))
-  os.environ["MUJOCO_GL"] = "egl"
+  os.environ.setdefault("MUJOCO_GL", "egl")
 
   if num_gpus <= 1:
     _run_train(task_id, cfg, log_dir)
@@ -233,7 +235,7 @@ def main() -> None:
   # CLI wins over config file: config args/overrides are applied first.
   tyro_args = config_args + tyro_args
   overrides = config_overrides + overrides
-  chosen_task = known.task or task_from_equals or config_task or "reorient"
+  chosen_task = known.task or task_from_equals or config_task or "WujiHand2_Reorient"
   task_id = resolve_task(
     chosen_task,
     task_aliases=DEFAULT_TASK_ALIASES,

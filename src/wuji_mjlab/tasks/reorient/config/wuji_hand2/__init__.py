@@ -21,7 +21,7 @@ def _hand2_rl_cfg(run_name: str, experiment_name: str):
 
 register_mjlab_task(
   task_id="WujiHand2_Reorient",
-  env_cfg=wuji_hand2_reorient_env_cfg(num_envs=16384),
+  env_cfg=wuji_hand2_reorient_env_cfg(num_envs=8192),
   play_env_cfg=wuji_hand2_reorient_env_cfg(play=True),
   rl_cfg=_hand2_rl_cfg("Reorient_Hand2", "wuji_reorient_hand2"),
   runner_cls=WujiOnPolicyRunner,

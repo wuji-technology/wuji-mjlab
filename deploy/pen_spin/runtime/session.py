@@ -78,7 +78,12 @@ class Session:
 
         # Built on every run, --sim or not: the home pose and the palm pose
         # come out of the compiled model, and --jmode is what patches the palm.
-        scene = scene_mod.build(jmode=args.jmode, ghost=args.sim)
+        hq_render = bool(args.sim and getattr(args, "hq_render", True))
+        scene = scene_mod.build(
+            jmode=args.jmode,
+            ghost=args.sim,
+            hq_render=hq_render,
+        )
 
         mode = Mode(open_loop=args.open_loop, obj_from_ref=args.obj_from_ref)
 
@@ -119,7 +124,10 @@ class Session:
                 from runtime import viz
 
                 session.viewer = viz.open_viewer(
-                    scene, key_callback=safety.viewer_key_callback(keys))
+                    scene,
+                    key_callback=safety.viewer_key_callback(keys),
+                    hq_render=hq_render,
+                )
             return session
         except BaseException:
             session.close()

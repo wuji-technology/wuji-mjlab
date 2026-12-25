@@ -75,9 +75,9 @@ def quat_error_magnitude(q1: np.ndarray, q2: np.ndarray) -> float:
   return angle
 
 
-def random_quat_uniform() -> np.ndarray:
+def random_quat_uniform(rng: np.random.Generator | None = None) -> np.ndarray:
   """Generate uniformly random unit quaternion (wxyz), w >= 0."""
-  q = np.random.randn(4)
+  q = rng.standard_normal(4) if rng is not None else np.random.randn(4)
   q /= np.linalg.norm(q)
   if q[0] < 0:
     q = -q
@@ -187,6 +187,13 @@ def build_reorient_scene(
 
   spec = mujoco.MjSpec()
   spec.option.timestep = sim_dt
+  # Match training integrator (implicitfast); explicit Euler is unstable on Hand 2 armatures at 5 ms.
+  spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
+  if hand == "hand2":
+    spec.option.cone = mujoco.mjtCone.mjCONE_ELLIPTIC
+    spec.option.impratio = 8.0
+    spec.option.iterations = 24
+    spec.option.ls_iterations = 36
 
   all_entity_assets: dict[str, bytes] = {}
 

@@ -6,9 +6,9 @@
 
 | 资源 | 下载链接 | 包内位置 |
 |---|---|---|
-| 方块模型、打印文件与纹理 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) | `reorient/hardware/` |
-| WUJI Hand 1 治具 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) | `hardware/hand1/` |
-| WUJI Hand 2 治具 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) | `hardware/hand2/` |
+| 方块模型、打印文件与纹理 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip) | `reorient/hardware/` |
+| WUJI Hand 1 治具 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip) | `hardware/hand1/` |
+| WUJI Hand 2 治具 | [合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip) | `hardware/hand2/` |
 
 共享工装位于资源包根目录，WUJI Hand 1 和 WUJI Hand 2 治具分别位于 `hardware/hand1/` 和 `hardware/hand2/`，其中WUJI Hand 2 工装供转方块和转笔共用；WUJI Hand 2 请使用自己的装配图和底座。策略下载见[部署文档](deploy_zh.md)。
 
@@ -27,7 +27,7 @@
 - **相机支架或三脚架**：将相机固定在掌心上方约 350 mm，标定和运行期间保持位置不变。使用 1/4 英寸 20 牙标准三脚架接口或合适的固定支架，垂直行程至少 400 mm。支架不应因 USB 线缆拉力弯曲，应抑制振动；优先使用固定高度的夹持结构。
 - **腕部 AprilTag**：AprilTag36h11，ID 0，检测尺寸 **50.4 mm**。该尺寸对应观测脚本中的 `WORLD_TAG_SIZE = 0.0504`，不能通过 YAML 修改。采用哑光材料，打印后用卡尺检查尺寸；打印缩放误差会直接影响位姿估计。尺寸定义和制作步骤见第 4 节。方块表面的 24 个 ArUco 图案由 `.3mf` 中的双色打印设计形成，见第 3.1 节。
 - **WUJI Hand 右手**：向 Wuji Technology 获取。`wujihandpy==1.5.1` 对应 WUJI Hand 1 驱动 `wuji_reorient_deploy/drivers/hand1.py` 所需的固件版本。通过 USB 连接，设备提供 USB CDC 接口，STMicroelectronics 厂商 ID 为 `0483`。
-- **WUJI Hand 2 右手**：使用共享的 `hardware/hand2/` 治具和对应装配图。部署只以 MIT_V2 驱动它，要求主控与关节固件均为 3.1.0 或更高（[升级说明](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade)）。
+- **WUJI Hand 2 右手**：使用共享的 `hardware/hand2/` 治具和对应装配图。部署只以 MIT_V2 驱动它，最低要求主控与关节固件均为 3.1.0+，推荐升级至 3.3.1（`3.3.0+`）（[升级说明](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade)）。
 - **手部安装治具**：PLA 打印底座，通过螺栓固定在铝合金蜂窝板上。物料和装配见第 5.1 节，CAD 见[发布资源](https://github.com/wuji-technology/wuji-mjlab/releases)。
 - **标签方块**：边长 54 mm，六个面共 24 个 ArUco 标签，布局与 `cube_tags.json` 一致。制作见第 3 节，CAD 见[发布资源](https://github.com/wuji-technology/wuji-mjlab/releases)。
 
@@ -99,7 +99,7 @@ python3 -c "import sys; sys.path.insert(0, '/opt/MVS/Samples/64/Python'); from M
 运行导入检查：
 
 ```bash
-pixi run -e reorient-deploy python -c "import cv2, pupil_apriltags, zmq, wujihandpy; print(cv2.__version__)"
+pixi run -e reorient-deploy python -c "import cv2, pupil_apriltags, zmq, wujihandpy, wuji_sdk; print(cv2.__version__)"
 ```
 
 WUJI Hand 1 的模型从 `wuji-description` 子模块读取，该子模块默认不拉取。运行任何带 `--gen 1` 的命令之前，先执行
@@ -107,14 +107,14 @@ WUJI Hand 1 的模型从 `wuji-description` 子模块读取，该子模块默认
 
 ## 3. 方块制作
 
-使用发布包中提供的方块模型可以直接复现参考几何。以下命令下载并解压 v2026.12.8 合并资源包：
+使用发布包中提供的方块模型可以直接复现参考几何。以下命令下载并解压 v2026.12.25 合并资源包：
 
 ```bash
-# 需要 unzip；仅在尚无 release-assets 目录时执行一次
-# 需要 GitHub CLI：https://cli.github.com；下载指定版本的资源附件
-gh release download v2026.12.8 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.12.8-assets.zip'
-unzip wuji-mjlab-v2026.12.8-assets.zip
-mv -T wuji-mjlab-v2026.12.8-assets release-assets
+# 需要 GitHub CLI（https://cli.github.com）和 unzip；下载指定版本的资源附件
+gh release download v2026.12.25 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.12.25-assets.zip'
+unzip wuji-mjlab-v2026.12.25-assets.zip
+if [ -e release-assets ]; then mv release-assets "release-assets.bak-$(date +%Y%m%d%H%M%S)"; fi
+mv -T wuji-mjlab-v2026.12.25-assets release-assets
 ```
 
 解压后的 `reorient/hardware/` 提供方块文件；`hardware/hand1/` 和 `hardware/hand2/` 分别提供WUJI Hand 1 和 WUJI Hand 2 的治具。
@@ -126,7 +126,7 @@ pixi run -e reorient-deploy python deploy/reorient/tools/view_release_cube.py \
   --cube release-assets/reorient/hardware/cube.obj
 ```
 
-未安装 GitHub CLI 时，可在 [v2026.12.8 发布页](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.12.8)手动下载资源包，然后执行相同的 `unzip` 与 `mv` 命令。
+未安装 GitHub CLI 时，可在 [v2026.12.25 发布页](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.12.25)手动下载资源包，然后执行相同的 `unzip` 与 `mv` 命令。
 
 ### 3.1 打印方块
 
@@ -211,6 +211,7 @@ pixi run -e reorient-deploy python deploy/reorient/tools/view_release_cube.py \
 2. 使用 PNG 时，采用**最近邻插值**放大，不要使用抗锯齿缩放，以免模糊检测边缘。例如：
 
    ```bash
+   # 在 apriltag-imgs/ 目录内执行
    # 10 像素放大到 1488 像素（600 dpi 下约 63 mm），使用最近邻插值
    # 需要 ImageMagick 6；ImageMagick 7 使用 magick 替代 convert
    convert tag36h11/tag36_11_00000.png -filter point -resize 14880% tag_63mm_600dpi.png
@@ -239,7 +240,7 @@ cd ..
 
 **装配顺序**：
 
-1. 使用支持 PLA 的 FDM 打印机打印 `base.3mf`，文件内附 Bambu 打印配置。
+1. 使用支持 PLA 的 FDM 打印机打印 `hardware/hand1/base.3mf`（WUJI Hand 1）或 `hardware/hand2/base.3mf`（WUJI Hand 2），文件内附 Bambu 打印配置。
 2. 将底座放在蜂窝板上，腕部安装槽朝前。底座的通孔及沉孔对应板上的 M6 螺纹孔。
 3. 通过沉孔装入 4 颗 M6 螺钉，将底座固定到板上。
 4. 手向后倾斜 10°，使静止时的腕部标签朝向相机。

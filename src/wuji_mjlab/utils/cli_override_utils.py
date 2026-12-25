@@ -5,8 +5,10 @@
 from __future__ import annotations
 
 DEFAULT_TASK_ALIASES = {
-  "reorient": "WujiHand_Reorient",
-  "reorient/reorient": "WujiHand_Reorient",
+  "reorient": "WujiHand2_Reorient",
+  "reorient/reorient": "WujiHand2_Reorient",
+  "pen_spin": "WujiHand2_PenSpin",
+  "pen_spin/pen_spin": "WujiHand2_PenSpin",
 }
 
 

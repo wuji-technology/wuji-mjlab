@@ -12,25 +12,29 @@ Complete [environment installation](../../../../../README.md#installation) first
 | `WujiHand2_Reorient` | WUJI Hand 2 (published glove), right, 50 Hz |
 
 Hand 2 uses the published glove MJCF `mjcf/right_with_glove.xml` from the
-PyPI package [wuji-hand2-2-description](https://pypi.org/project/wuji-hand2-2-description/2026.11.26/),
+PyPI package [wuji-hand2-2-description](https://pypi.org/project/wuji-hand2-2-description/2026.12.21/),
 as PenSpin does. The upstream mount is the
 entity root; the rig attaches the jig and wrist tag to it. The `palm_rot_6d`
 observation reads the palm body, not that root. See [asset loading](../../../assets/README.md).
 
 ## Train
 
-The default `WujiHand2_Reorient` configuration uses 16,384 environments,
+The default `WujiHand2_Reorient` configuration uses 8,192 environments,
+200 Hz physics (`sim_dt=0.005`, `decimation=4`, 50 Hz control),
 50 steps per environment, four PPO epochs,
 32 mini-batches, fixed learning rate `1.5e-4`, disturbance ramp-up `0.6`,
 4,000 iterations, a 256x1 GRU actor with an MLP head, an MLP critic, policy
-history length 1, and EMA alpha `0.3`. It logs to TensorBoard by default. `WujiHand_Reorient` (WUJI Hand 1) defaults to W&B; add `--agent.logger tensorboard` to use TensorBoard.
+history length 1, and EMA alpha `0.3`. Both `WujiHand2_Reorient` and
+`WujiHand_Reorient` log to TensorBoard by default.
 
-For W&B logging, pass `--agent.logger wandb` and explicitly set
-`WANDB_PROJECT` and `WANDB_API_KEY`. Missing or blank values stop training;
-cached login credentials do not replace them:
+For W&B logging, pass `--agent.logger wandb` and provide a project via
+`WANDB_PROJECT` (takes precedence) or `--agent.wandb-project`, together with
+`WANDB_API_KEY`, a local `wandb login`, or `WANDB_MODE=offline`:
 
 ```bash
 export WANDB_PROJECT=your-wandb-project
+# Or pass --agent.wandb-project your-wandb-project
+# Authenticate via WANDB_API_KEY, local `wandb login`, or WANDB_MODE=offline
 read -rsp "W&B API key: " WANDB_API_KEY
 export WANDB_API_KEY
 pixi run train --task WujiHand2_Reorient --agent.logger wandb --agent.upload-model False
@@ -66,8 +70,9 @@ For Hand 2, export requires a checkpoint trained with the glove task
 `WujiHand2_Reorient`.
 
 ```bash
-# Export policy.onnx and matching config.json beside the checkpoint
-pixi run python -m wuji_mjlab.tasks.reorient.scripts.export_onnx "<path-to-ckpt.pt>"
+# Unified export entrypoint: automatically detects Reorient runs and writes
+# policy.onnx (with wuji_policy_identity metadata) and matching config.json
+pixi run export-onnx "<path-to-ckpt.pt>"
 ```
 
 Use `--filename` to choose a relative ONNX filename. The configuration is written beside the ONNX: `config.json` when the filename is `policy.onnx`, otherwise `<filename>.config.json` (for example `policy_hand2_right.onnx.config.json`), so several policies can share one directory. Keep the configuration exported with the policy.
@@ -97,9 +102,10 @@ checkpoints without constructing a training environment. GRU export requires the
 run's `params/agent.yaml` for the actor architecture, observation normalization,
 and output distribution; the complete actor state is loaded strictly. Keep
 `params/env.yaml` as well: it supplies `history_len`, control settings, and the
-Hand 2 policy identity embedded in the task export's ONNX metadata. The generic
-`wuji_mjlab.rl.onnx_export` entry point also supports GRU, but use the task entry
-point above when the policy needs reorient identity metadata.
+Hand 2 policy identity embedded in the ONNX metadata. The unified
+`pixi run export-onnx` (`wuji_mjlab.rl.onnx_export`) entrypoint automatically
+detects Reorient runs and delegates to the Reorient exporter, writing
+`wuji_policy_identity` and Hand 2 actuator gains.
 
 For the actor-only Hand 2 GRU runs, the graph has float32 inputs `obs [1,69]` and
 `h_in [1,1,256]`, and outputs `actions [1,20]` and `h_out [1,1,256]`. Their
@@ -131,16 +137,19 @@ input and omit both `recurrent` and `episode_length_s`. LSTM and legacy
 
 ## Evaluation
 
-```bash
-# WUJI Hand 2 evaluation requires --hand hand2; use --hand hand1 for WUJI Hand 1
-pixi run python -m wuji_mjlab.tasks.reorient.scripts.eval_success_rate "<path-to-policy.onnx>" --hand hand2
+On headless servers without a display, pass `--no-viewer` (see the headless command below). When `--hand`, `--success-hold-steps`, or `--goal-switch-delay` are omitted, they are inferred from the sidecar `config.json` (`--hand hand2`, `13`, `50` for WUJI Hand 2; `--hand hand1`, `5`, `20` for WUJI Hand 1). `--seed` defaults to `0` for reproducible goal sequences (pass `--seed none` for non-deterministic sampling).
 
-# Headless evaluation with JSON results
+```bash
+# Interactive evaluation (auto-infers hand2 / hold=13 / delay=50 from config.json)
+pixi run python -m wuji_mjlab.tasks.reorient.scripts.eval_success_rate "<path-to-policy.onnx>"
+
+# Headless evaluation with explicit Hand 2 settings and JSON results
 pixi run python -m wuji_mjlab.tasks.reorient.scripts.eval_success_rate "<path-to-policy.onnx>" \
-  --hand hand2 --num-trials 100 --no-viewer --json-output "artifacts/eval/<run>/result.json"
+  --hand hand2 --success-hold-steps 13 --goal-switch-delay 50 --seed 0 \
+  --num-trials 100 --no-viewer --json-output "artifacts/eval/<run>/result.json"
 ```
 
-Replace `<run>` with a name for this evaluation run. `--json-output` selects the structured JSON path; `cube_motion_log.csv` and `eval_results.json` are written in the same parent directory, which is created automatically. Without this option, companion files are written beside the ONNX model. Use separate directories for separate evaluation runs.
+Replace `<run>` with a name for this evaluation run. `--json-output` selects the structured JSON path; `cube_motion_log.csv` and `eval_results.json` are written in the same parent directory, which is created automatically. Without `--json-output`, companion files are written to a run-specific directory under the system temporary directory (`<tempdir>/wuji-reorient-eval/...`) so the model directory is never polluted. Use separate directories for separate evaluation runs.
 
 ## Developer reference
 
@@ -173,7 +182,7 @@ pixi run python -m wuji_mjlab.tasks.reorient.scripts.view_task WujiHand2_Reorien
   - `__init__.py` — task registration.
 - `config/wuji_hand2/` — WUJI Hand 2 configuration.
   - `env_cfgs.py` — environment and play configuration.
-  - `hand2_constants.py` — L1-L3 collision capsule table, actuator gain and force-limit tables, and robot/cube initial-pose constants.
+  - `hand2_constants.py` — link1–link3 collision capsule table, actuator gain and force-limit tables, and robot/cube initial-pose constants.
   - `hand2_overrides.py` — rig injection, physics parameters, actuator gains and force limits, soft-cover collision overlay and palm cover hull.
   - `rsl_rl/ppo.py` — PPO runner configuration.
   - `__init__.py` — task registration.
@@ -210,8 +219,8 @@ When constructing a training-mode environment outside the runner, set `env.max_c
 **Registered task IDs** (see `config/wuji_hand/__init__.py` and
 `config/wuji_hand2/__init__.py`):
 - `WujiHand_Reorient` — WUJI Hand 1, right hand, 20 Hz
-- `WujiHand2_Reorient` — WUJI Hand 2 (published glove), right hand, 50 Hz
-  deployment recipe (`decimation=2`)
+- `WujiHand2_Reorient` — WUJI Hand 2 (published glove), right hand, 200 Hz
+  physics / 50 Hz control deployment recipe (`decimation=4`)
 
 **Programmatic eval** (no CLI, useful for batch evaluation):
 
@@ -223,6 +232,9 @@ result = run_eval(
   EvalConfig(
     onnx_path=Path("logs/rsl_rl/wuji_reorient_hand2/<run>/policy.onnx"),
     hand="hand2",
+    success_hold_steps=13,
+    goal_switch_delay=50,
+    seed=0,
     num_trials=50,
     no_viewer=True,
   )

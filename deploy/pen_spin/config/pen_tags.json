@@ -1,6 +1,5 @@
 {
   "description": "1x2 delivery: actual MJCF face renders, OpenCV canonical corner order; origin at shaft midpoint, +Z toward A_top. Units: metres. Total length 250 mm, exposed shaft 178 mm; head dimensions and printed markers preserved.",
-  "source_delivery": "ArUco_pen_1x2_source_delivery_20260910_143334",
   "dictionary": "SOURCE_1X2_18",
   "shaft_length_override_mm": 178.0,
   "source_xml_sha256": "d8cc95983d68f3ed5f744000a42768af4eac731fe7414c85178b805245b3fcc4",

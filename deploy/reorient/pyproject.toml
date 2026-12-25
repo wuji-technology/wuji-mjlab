@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "wuji-reorient-deploy"
-version = "2026.12.8"
+version = "2026.12.25"
 description = "Real-robot cube-reorientation deploy library for the WUJI Hand (gen1 + gen2)."
 requires-python = ">=3.11"
 license = "Apache-2.0"

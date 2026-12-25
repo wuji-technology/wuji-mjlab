@@ -6,8 +6,6 @@ Wrist-local poses are lifted using the palm pose queried from the viewer model."
 
 from __future__ import annotations
 
-import threading
-
 import numpy as np
 from lib.ghost_overlay import (
     add_axes,
@@ -16,9 +14,21 @@ from lib.ghost_overlay import (
 )
 from lib.math_utils import matrix_from_quat
 from lib.motion_clip import RIGHT_FINGER_JOINT_NAMES
+from lib.scene_builder import (
+    VIEWER_CAM_AZIMUTH,
+    VIEWER_CAM_DISTANCE,
+    VIEWER_CAM_ELEVATION,
+    VIEWER_CAM_LOOKAT_OFFSET,
+)
 from lib.tag_frame import lift_wrist_local_to_scene
 
 GHOST_ALPHA = 0.22
+HQ_GHOST_HAND_ALIGN_RGBA = (0.25, 0.50, 0.78, 0.24)
+HQ_GHOST_HAND_POLICY_RGBA = (0.55, 0.58, 0.62, 0.10)
+HQ_GHOST_PEN_ALIGN_RGB = (0.25, 0.50, 0.78)
+HQ_GHOST_PEN_ALIGN_ALPHA = 0.30
+HQ_GHOST_PEN_POLICY_RGB = (0.55, 0.58, 0.62)
+HQ_GHOST_PEN_POLICY_ALPHA = 0.12
 AXES_SCALE = 0.08
 
 
@@ -50,6 +60,14 @@ class SceneHandles:
         self.obj_body_id = bid if bid >= 0 else None
         self.obj_geom_ids = (find_object_visual_geom_ids(model, bid)
                              if bid >= 0 else None)
+        ghost_geoms = []
+        for g in range(model.ngeom):
+            bname = mujoco.mj_id2name(
+                model, mujoco.mjtObj.mjOBJ_BODY, int(model.geom_bodyid[g])
+            ) or ""
+            if bname.startswith("ghost_") and model.geom_group[g] <= 2:
+                ghost_geoms.append(g)
+        self.ghost_geom_ids = np.asarray(ghost_geoms, dtype=np.int64)
 
     @property
     def has_object(self) -> bool:
@@ -59,14 +77,16 @@ class SceneHandles:
 class Viewer:
     """Per-tick viewer update. ``update()`` is called from the control loop."""
 
-    def __init__(self, model, data, viewer, handles, *, palm_pos, palm_quat):
+    def __init__(self, model, data, viewer, handles, *, palm_pos, palm_quat,
+                 hq_render: bool = False):
         self.model = model
         self.data = data
         self.viewer = viewer
         self.h = handles
         self.palm_pos = palm_pos
         self.palm_quat = palm_quat
-        self._lock = threading.Lock()
+        self.hq_render = hq_render
+        self._last_hq_aligning: bool | None = None
 
     def is_running(self) -> bool:
         return self.viewer.is_running()
@@ -76,7 +96,7 @@ class Viewer:
         p = np.asarray(obj_local, dtype=np.float64)
         return lift_wrist_local_to_scene(p[:3], p[3:7], self.palm_pos, self.palm_quat)
 
-    def update(self, res, motion) -> None:
+    def update(self, res, motion, *, aligning: bool = False) -> None:
         """Push one tick into the scene and redraw the overlay.
 
         The two object poses are deliberately different sources:
@@ -99,7 +119,7 @@ class Viewer:
             res.obj_local, dtype=np.float64)
         live_pos_w, live_quat_w = self.lift(live_local)
 
-        with self._lock:
+        with self.viewer.lock():
             self.data.qpos[self.h.finger_qposadr] = res.actual
             if self.h.ghost_qposadr is not None:
                 self.data.qpos[self.h.ghost_qposadr] = motion.reference_qpos[res.frame]
@@ -107,27 +127,43 @@ class Viewer:
                 q0 = self.h.obj_qposadr
                 self.data.qpos[q0:q0 + 3] = live_pos_w
                 self.data.qpos[q0 + 3:q0 + 7] = live_quat_w
+            if self.hq_render and self._last_hq_aligning != aligning:
+                if self.h.ghost_geom_ids.size > 0:
+                    rgba = (HQ_GHOST_HAND_ALIGN_RGBA if aligning
+                            else HQ_GHOST_HAND_POLICY_RGBA)
+                    self.model.geom_rgba[self.h.ghost_geom_ids] = rgba
+                self._last_hq_aligning = aligning
             mujoco.mj_forward(self.model, self.data)
 
-        scn = self.viewer.user_scn
-        scn.ngeom = 0  # reset, else decor accumulates every tick
-        if self.h.has_object:
-            ref_rot = matrix_from_quat(ref_quat_w)
-            # Translucent copy at the REFERENCE pose.
-            draw_main_model_geoms(scn, self.model, self.h.obj_geom_ids,
-                                  ref_pos_w, ref_rot, alpha=GHOST_ALPHA)
-            # Axes: solid at where the object actually is, translucent at the ref.
-            real_rot = matrix_from_quat(self.data.xquat[self.h.obj_body_id])
-            real_pos = self.data.xpos[self.h.obj_body_id].astype(np.float64)
-            add_axes(scn, real_pos, real_rot, scale=AXES_SCALE, alpha=0.95, width=0.0040)
-            add_axes(scn, ref_pos_w, ref_rot, scale=AXES_SCALE, alpha=0.35, width=0.0028)
+            scn = self.viewer.user_scn
+            scn.ngeom = 0  # reset, else decor accumulates every tick
+            if self.h.has_object:
+                ref_rot = matrix_from_quat(ref_quat_w)
+                if self.hq_render:
+                    pen_rgb = HQ_GHOST_PEN_ALIGN_RGB if aligning else HQ_GHOST_PEN_POLICY_RGB
+                    pen_alpha = (HQ_GHOST_PEN_ALIGN_ALPHA if aligning
+                                 else HQ_GHOST_PEN_POLICY_ALPHA)
+                    draw_main_model_geoms(
+                        scn, self.model, self.h.obj_geom_ids, ref_pos_w, ref_rot,
+                        alpha=pen_alpha, color=pen_rgb,
+                    )
+                else:
+                    draw_main_model_geoms(
+                        scn, self.model, self.h.obj_geom_ids, ref_pos_w, ref_rot,
+                        alpha=GHOST_ALPHA,
+                    )
+                if not self.hq_render or aligning:
+                    real_rot = matrix_from_quat(self.data.xquat[self.h.obj_body_id])
+                    real_pos = self.data.xpos[self.h.obj_body_id].astype(np.float64)
+                    add_axes(scn, real_pos, real_rot, scale=AXES_SCALE, alpha=0.95, width=0.0040)
+                    add_axes(scn, ref_pos_w, ref_rot, scale=AXES_SCALE, alpha=0.35, width=0.0028)
         self.viewer.sync()
 
     def close(self) -> None:
         self.viewer.close()
 
 
-def open_viewer(scn, *, key_callback=None):
+def open_viewer(scn, *, key_callback=None, hq_render: bool = False):
     """Open a window on an ALREADY-BUILT scene.
 
     ``scn`` is a runtime.scene.Scene. It is passed in rather than built here
@@ -143,5 +179,14 @@ def open_viewer(scn, *, key_callback=None):
 
     kw = {} if key_callback is None else {"key_callback": key_callback}
     viewer = mujoco.viewer.launch_passive(scn.model, scn.data, **kw)
+    with viewer.lock():
+        viewer.cam.lookat[:] = (
+            np.asarray(scn.palm_pos, dtype=np.float64)
+            + np.asarray(VIEWER_CAM_LOOKAT_OFFSET, dtype=np.float64)
+        )
+        viewer.cam.distance = VIEWER_CAM_DISTANCE
+        viewer.cam.azimuth = VIEWER_CAM_AZIMUTH
+        viewer.cam.elevation = VIEWER_CAM_ELEVATION
     return Viewer(scn.model, scn.data, viewer, SceneHandles(scn.model),
-                  palm_pos=scn.palm_pos, palm_quat=scn.palm_quat)
+                  palm_pos=scn.palm_pos, palm_quat=scn.palm_quat,
+                  hq_render=hq_render)

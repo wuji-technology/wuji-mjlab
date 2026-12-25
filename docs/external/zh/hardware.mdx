@@ -21,7 +21,7 @@ description: 搭建 reorient 策略的 sim-to-real 装置——相机、MVS SDK�
 - **FA 镜头**：Hikrobot MVL-MF0824M-5MPE，8 mm 定焦，F2.4，2/3″ 像圈，C-mount，5 MP 适配。任何 2/3″ 像圈、8 mm 焦距、F2.4 或更大光圈的 C-mount 镜头均可等效替代。
 - **相机支架或三脚架**：任何刚性夹具，能把相机固定在距手掌约 350 mm 上方，且在标定与 rollout 之间不发生位移。垂直行程 ≥ 400 mm，具备振动阻尼，优先用固定高度夹具而非伺服机械臂。
 - **手腕 AprilTag 贴纸**：1 张 AprilTag36h11 ID 0，黑边边长 50.4 mm，外加 quiet zone 白色留白（尺寸约定见「手腕 AprilTag」）。打印在哑光 vinyl 或覆膜纸上以避免眩光，白底黑墨。安装前用卡尺校验黑边边长——任何缩放误差都会直接传播到位姿估计。打印流程见「手腕 AprilTag」。
-- **WUJI Hand 右手**：请直接联系 Wuji Technology。WUJI Hand SDK 要求与部署驱动匹配的固件版本；WUJI Hand 2 要求主控与关节固件均为 3.1.0 或更高（[升级说明](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade)）。Host 端通过一根 USB 线直连。
+- **WUJI Hand 右手**：请直接联系 Wuji Technology。WUJI Hand SDK 要求与部署驱动匹配的固件版本；WUJI Hand 2 最低要求主控与关节固件均为 3.1.0+，推荐升级至 3.3.1（`3.3.0+`）（[升级说明](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade)）。Host 端通过一根 USB 线直连。
 - **手部安装治具**：3D 打印的 PLA 底座，用螺丝固定在铝合金蜂窝板上。BOM 与装配见「物理装配」，CAD 随 release 附件提供。
 - **贴标签的方块**：3D 打印的 54 mm 棱长实心立方体，6 个面嵌入 24 块 ArUco 标签，与 `cube_tags.json` 匹配。打印细节见「Cube 制作」，CAD 随 release 附件提供。
 
@@ -82,6 +82,8 @@ python3 -c "import sys; sys.path.insert(0, '/opt/MVS/Samples/64/Python'); from M
 
 ### Deploy 环境
 
+使用 WUJI Hand 1（`--gen 1`）前，先拉取机器人模型子模块：`git submodule update --init src/wuji_mjlab/assets/robots/wuji-description`。
+
 从仓库根目录安装 deploy 环境：
 
 ```bash
@@ -91,7 +93,7 @@ pixi install -e reorient-deploy
 冒烟测试：
 
 ```bash
-pixi run -e reorient-deploy python -c "import cv2, pupil_apriltags, zmq, wujihandpy; print(cv2.__version__)"
+pixi run -e reorient-deploy python -c "import cv2, pupil_apriltags, zmq, wujihandpy, wuji_sdk; print(cv2.__version__)"
 ```
 
 ## Cube 制作
@@ -101,7 +103,7 @@ pixi run -e reorient-deploy python -c "import cv2, pupil_apriltags, zmq, wujihan
 打印前若要 3D 检视 24 个标签的布局：
 
 ```bash
-pixi run python deploy/reorient/tools/view_release_cube.py
+pixi run -e reorient-deploy python deploy/reorient/tools/view_release_cube.py
 ```
 
 ### 3D 打印 cube
@@ -188,10 +190,10 @@ WUJI Hand 装在一个 3D 打印治具上，治具用螺丝固定在铝合金蜂
 
 **装配步骤**：
 
-1. 在支持 PLA 的 FDM 打印机上打印 `base.3mf`，文件内已捆绑 Bambu Lab 切片配置。
+1. 在支持 PLA 的 FDM 打印机上打印 `hardware/hand1/base.3mf`（WUJI Hand 1）或 `hardware/hand2/base.3mf`（WUJI Hand 2），文件内已捆绑 Bambu Lab 切片配置。
 2. 把底座放在蜂窝板上，使手腕安装托架朝前。底座的通孔与沉头孔与 M6 螺纹阵列对齐。
 3. 用 4 颗 M6 内六角螺丝把底座拧紧到蜂窝板上。
-4. 装配完成后，把 WUJI Hand 后倾 10°，使静止时手腕标签朝向相机。
+4. 底座装配结构自带 10° 后倾，使静止时手腕标签朝向相机。
 5. 把 WUJI Hand 卡入托架，USB 线从手腕后方走线，避开相机视野。
 
 <Callout type="info">

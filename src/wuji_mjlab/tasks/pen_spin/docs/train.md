@@ -13,18 +13,25 @@ pixi run list-envs
 
 Task ID: `WujiHand2_PenSpin`.
 
-PenSpin simulates the WUJI Hand 2 glove model `mjcf/right_with_glove.xml` from the `wuji-hand2-2-description` package. The glove covers collide with PenSpin's contact settings, all vendor contact excludes are kept, and the seven palm covers are merged into one convex hull, as in Reorient.
+PenSpin simulates the WUJI Hand 2 glove model `mjcf/right_with_glove.xml` from the `wuji-hand2-2-description` package. The glove covers collide with PenSpin's contact settings, all vendor contact excludes are kept, and the seven palm covers are merged into one convex hull, as in Reorient. By default, the training environment also enables collisions for the wrist mount and the 5-box calibration jig table.
 
 ## Dataset
 
-The motion data for training is in the [v2026.12.8 asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip). Download and extract it, then copy `pen_spin/data/rawdata/clips/` into the task directory:
+The motion data for training is in the [v2026.12.25 asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip). Download and extract it, then copy `pen_spin/data/rawdata/clips/` into the task directory:
 
 ```bash
-# Requires the GitHub CLI (https://cli.github.com) and unzip.
+# Option A: GitHub CLI (https://cli.github.com) and unzip
+gh release download v2026.12.25 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.12.25-assets.zip'
+
+# Option B: curl (no GitHub login required)
+curl -fLO https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip
+
 # Skip the next three commands if release-assets/ already holds this release.
-gh release download v2026.12.8 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.12.8-assets.zip'
-unzip wuji-mjlab-v2026.12.8-assets.zip
-mv -T wuji-mjlab-v2026.12.8-assets release-assets
+unzip wuji-mjlab-v2026.12.25-assets.zip
+if [ -e release-assets ]; then mv release-assets "release-assets.bak-$(date +%Y%m%d%H%M%S)"; fi
+mv -T wuji-mjlab-v2026.12.25-assets release-assets
+
+# Either copy (or symlink) clips into the task directory, or pass clips_root directly on the CLI:
 mkdir -p src/wuji_mjlab/tasks/pen_spin/data/rawdata
 cp -r release-assets/pen_spin/data/rawdata/clips src/wuji_mjlab/tasks/pen_spin/data/rawdata/
 ```
@@ -42,7 +49,7 @@ src/wuji_mjlab/tasks/pen_spin/data/
     └── 03_continuous_multi_axis.json
 ```
 
-Trajectories are NPZ files with a **0.02 s (50 Hz)** frame interval. Place the dataset's `clips/` directory under `data/rawdata/`, preserving the `index.json` files, NPZ filenames and contents. Training reads the catalog and verifies SHA-256 digests. To keep the clips outside the package, set `env.commands.motion.clips_root=<directory>` to a directory holding `03_continuous_multi_axis/index.json` and its `clip_*.npz` files; a missing path or a failed SHA-256 check stops the run instead of falling back to the package path.
+Trajectories are NPZ files with a **0.02 s (50 Hz)** frame interval. Place the dataset's `clips/` directory under `data/rawdata/`, preserving the `index.json` files, NPZ filenames and contents. Training reads the catalog and verifies SHA-256 digests. To keep the clips outside the package without copying, pass `env.commands.motion.clips_root=release-assets/pen_spin/data/rawdata/clips` (or point `clips_root` to a directory or symlink holding `03_continuous_multi_axis/index.json` and its `clip_*.npz` files); a missing path or a failed SHA-256 check stops the run instead of falling back to the package path.
 
 ## Train
 
@@ -67,11 +74,19 @@ logs/rsl_rl/wuji_pen_spin_hand2/<timestamp>_<run_name>/
     └── env.yaml
 ```
 
-A checkpoint is saved every 500 iterations by default. Retain the complete run directory. For W&B logging, set both `WANDB_PROJECT` and `WANDB_API_KEY` in your environment, then replace `--agent.logger tensorboard` with `--agent.logger wandb`. Missing or blank values stop training with an error; cached login credentials do not replace them. TensorBoard requires neither variable.
+A checkpoint is saved every 500 iterations by default. Retain the complete run directory. Training defaults to TensorBoard without needing any W&B credentials. For W&B logging, pass `--agent.logger wandb` and provide a project via `WANDB_PROJECT` (takes precedence) or `--agent.wandb-project`, together with `WANDB_API_KEY`, a local `wandb login`, or `WANDB_MODE=offline`.
 
 ## Play a pretrained or custom policy
 
-The example below uses your own training result; replace `<run>` and the filename with the actual run and checkpoint:
+Replay the bundled pretrained checkpoint directly from `release-assets` (add `--viewer viser` on remote SSH servers without a desktop display, or `--video True` to record a rollout video):
+
+```bash
+pixi run play --task WujiHand2_PenSpin \
+  --checkpoint-file release-assets/pen_spin/checkpoints/03_continuous_multi_axis/model.pt \
+  env.commands.motion.clips_root=release-assets/pen_spin/data/rawdata/clips
+```
+
+To replay your own training run, replace `<run>` and the filename with the actual run and checkpoint:
 
 ```bash
 CHECKPOINT="logs/rsl_rl/wuji_pen_spin_hand2/<run>/model_3999.pt"
@@ -79,8 +94,6 @@ CHECKPOINT="logs/rsl_rl/wuji_pen_spin_hand2/<run>/model_3999.pt"
 pixi run play --task WujiHand2_PenSpin \
   --checkpoint-file "$CHECKPOINT"
 ```
-
-For your own training runs, point `CHECKPOINT` to a PT file under `logs/rsl_rl/...`.
 
 ## Export ONNX
 

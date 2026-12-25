@@ -6,7 +6,7 @@
 
 | Resource | Location |
 | --- | --- |
-| Two pen bodies, end blocks and complete STEP assemblies | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) · `pen_spin/hardware/` |
+| Two pen bodies, end blocks and complete STEP assemblies | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip) · `pen_spin/hardware/` |
 | Print projects and assembly CAD | `pen_spin/hardware/pen_heads.3mf`, `pen_shafts.3mf` and `pen_assembly.step` |
 | Shared WUJI Hand 2 mounting jig | `hardware/hand2/` in the same bundle |
 | Pen tag configuration | [pen_tags.json](../../../../../deploy/pen_spin/config/pen_tags.json) |
@@ -32,11 +32,12 @@ Install the separate deployment environment from the repository root:
 
 ```bash
 pixi install -e pen-spin-deploy
+pixi run -e pen-spin-deploy python -c "import cv2, zmq, mujoco, onnxruntime, wuji_sdk; print(cv2.__version__)"
 ```
 
-WUJI Hand 2 must run firmware 3.1.0 or later on the main controller and the joints; see the [upgrade guide](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade). The deployment environment pins `wuji_sdk` 2026.11.23.
+WUJI Hand 2 requires firmware 3.1.0+ (minimum) and recommends upgrading to 3.3.1 (`3.3.0+`) on the main controller and the joints; see the [upgrade guide](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade). The deployment environment pins `wuji_sdk` 2026.12.21.
 
-The industrial camera requires the vendor MVS SDK. Refer to the [camera SDK installation guide](../../reorient/docs/setup.md#22-hikvision-mvs-sdk) for installation and environment variables, following the instructions bundled with your SDK version. Camera settings are in [`camera.yaml`](../../../../../deploy/pen_spin/config/camera.yaml); control settings are in [`control.yaml`](../../../../../deploy/pen_spin/config/control.yaml).
+The industrial camera requires the vendor MVS SDK. Refer to the [camera SDK installation guide](../../reorient/docs/setup.md#22-hikvision-mvs-sdk) for installation and environment variables, following the instructions bundled with your SDK version. Camera settings are in [`camera.yaml`](../../../../../deploy/pen_spin/config/camera.yaml); control-loop and preview timing settings (`timing`) are in [`control.yaml`](../../../../../deploy/pen_spin/config/control.yaml).
 
 ## 3. Tagged pen
 
@@ -46,7 +47,7 @@ We provide **ring-rib** and **crossed-helical-rib** pen bodies. You can also wra
   <img src="images/pen-body-friction-options.webp" width="480" alt="Ring-rib body on the left, a tape-wrapped body in the middle, and a crossed-helical-rib body on the right" />
 </p>
 
-Use one shaft variant and the two different end blocks. The assembled pen is **250 mm** long. The bare shaft is **238 mm** long, with **178 mm** exposed after assembly. Each end block measures **18 × 18 × 36 mm**. The shaft's bounding diameter, including ribs, is approximately **16.9 mm**, distinct from the smooth core diameter used by the tracking model.
+Use one shaft variant and the two different end blocks. The assembled pen is **250 mm** long. The bare shaft is **238 mm** long, with **178 mm** exposed after assembly. Each end block measures **18 × 18 × 36 mm**. The shaft's bounding diameter, including ribs, is approximately **16.9 mm**, distinct from the smooth core diameter (14.9 mm) used by the tracking model.
 
 Files under `pen_spin/hardware/` in the bundle:
 

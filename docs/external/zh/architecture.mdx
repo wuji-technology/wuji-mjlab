@@ -3,26 +3,27 @@ title: 架构
 description: wuji-mjlab 背后的三层栈、reorient 任务与 MDP 设计、接触参数域随机化，以及如何新增任务。
 ---
 
-wuji-mjlab 是一个三层栈。本仓库持有任务与部署桥，mjlab 提供 manager-based RL 框架，MuJoCo 与 mujoco-warp 提供 GPU 批量化物理。PPO 通过 [rsl-rl](https://github.com/leggedrobotics/rsl_rl) 运行，以 `rsl-rl-lib` 之名从 PyPI 安装。
+wuji-mjlab 是一个三层栈。本仓库持有任务（`reorient` 与 `pen_spin`）与对应部署桥，mjlab 提供 manager-based RL 框架，MuJoCo 与 mujoco-warp 提供 GPU 批量化物理。PPO 通过 [rsl-rl](https://github.com/leggedrobotics/rsl_rl) 运行，以 `rsl-rl-lib` 之名从 PyPI 安装。
 
 ```text
-+--------------------------------------------------------+
-| wuji-mjlab (this repo)                                 |
-|  +----------------------+  +-------------------------+ |
-|  | tasks/reorient/      |  | deploy/reorient/        | |
-|  |   - env cfg + MDP    |  |   - hand drivers        | |
-|  |   - 2-group DR       |  |   - vision pipeline     | |
-|  |   - eval + export    |  |   - closed-loop control | |
-|  +----------------------+  +-------------------------+ |
-+--------------------------------------------------------+
-              |                            |
-              v                            v
-+-----------------------+  +---------------------------+
-| mjlab (pip / pixi)    |  | onnxruntime               |
-| + mujoco-warp         |  |                           |
-| + mujoco              |  |                           |
-| + rsl-rl-lib          |  |                           |
-+-----------------------+  +---------------------------+
++------------------------------------------------------------+
+| wuji-mjlab (this repo)                                     |
+|  +------------------------+  +---------------------------+ |
+|  | tasks/reorient/        |  | deploy/reorient/          | |
+|  | tasks/pen_spin/        |  | deploy/pen_spin/          | |
+|  |   - env cfg + MDP      |  |   - hand drivers          | |
+|  |   - DR + curricula     |  |   - vision pipelines      | |
+|  |   - eval + export      |  |   - closed-loop control   | |
+|  +------------------------+  +---------------------------+ |
++------------------------------------------------------------+
+               |                             |
+               v                             v
++-----------------------+      +---------------------------+
+| mjlab (pip / pixi)    |      | onnxruntime               |
+| + mujoco-warp         |      |                           |
+| + mujoco              |      |                           |
+| + rsl-rl-lib          |      |                           |
++-----------------------+      +---------------------------+
 ```
 
 ## Reorient 任务
@@ -60,4 +61,4 @@ reorient 任务是手心朝上的灵巧手对握持 cube 做完整 SO(3) 手内�
 1. 在 `src/wuji_mjlab/tasks/<your_task>/` 下创建 env-cfg 工厂。
 2. 把所有 MDP 设计（events、rewards、terminations）放入 `<your_task>_terms.py`，`config/<robot>/` 层保持精简 binding。
 3. 在 `config/<robot>/__init__.py` 中用 `register_mjlab_task()` 注册任务。
-4. 提交前运行一次 `pixi run train --task <your_task_id>` 冒烟测试。标准训练入口是 `scripts/train/train_rsl_rl.py`，通过 `train` pixi 任务暴露。
+4. 提交前运行一次 `pixi run train --task <your_task_id> --agent.logger tensorboard` 冒烟测试（已注册任务默认写入 TensorBoard，无需 W&B 凭据）。标准训练入口是 `scripts/train/train_rsl_rl.py`，通过 `train` pixi 任务暴露。

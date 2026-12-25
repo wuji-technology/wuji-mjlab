@@ -197,7 +197,7 @@ def _configure_hand2_domain_randomization(
         "d_range": (-0.2, 0.2),
       },
     ),
-    # No dof_damping term: the compiled dof_damping is all zero, so "scale" is the identity.
+    # Skip dof_damping/joint_friction scale DR: compiled values are 0, so scaling is a no-op.
     "robot_dof_armature": EventTermCfg(
       func=dr.dof_armature,
       mode="startup",
@@ -208,25 +208,13 @@ def _configure_hand2_domain_randomization(
         "distribution": "log_uniform",
       },
     ),
-    # The nominal is identified per joint on one hand (hand2_constants.py); the band
-    # covers the estimator's ~10% low bias, wear, temperature and unit spread.
-    "robot_joint_friction": EventTermCfg(
-      func=dr.joint_friction,
-      mode="startup",
-      params={
-        "asset_cfg": robot_joints,
-        "operation": "scale",
-        "ranges": (0.5, 1.5),
-      },
-    ),
-    # The band reaches further down than up: on hardware the side-swing joints
-    # hit the torque limit doing what took 55% of it here.
+    # Cap at 1.0 to respect firmware jnt_actfrcrange; 0.7 lower bound covers side-swing torque saturation.
     "robot_effort_limits": EventTermCfg(
       func=dr.effort_limits,
       mode="startup",
       params={
         "asset_cfg": SceneEntityCfg("robot"),
-        "effort_limit_range": (0.7, 1.05),
+        "effort_limit_range": (0.7, 1.0),
         "operation": "scale",
       },
     ),

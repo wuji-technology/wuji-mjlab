@@ -11,7 +11,7 @@ wuji-mjlab 通过 [pixi](https://pixi.sh) 安装，由 lockfile 解析完整的 
 
 ## 环境要求
 
-- Linux x86_64
+- Linux x86_64（glibc ≥ 2.34，如 Ubuntu 22.04+）
 - NVIDIA GPU，CUDA 12.8（支持 Blackwell sm_120 / RTX 50 系列）
 - [pixi](https://pixi.sh) ≥ 0.72
 
@@ -27,7 +27,7 @@ cd wuji-mjlab
 pixi install
 ```
 
-这一步生成训练与评测用的 `default` 环境。WUJI Hand 2 的模型来自 `pixi install` 安装的 PyPI 包 [wuji-hand2-2-description 2026.11.26](https://pypi.org/project/wuji-hand2-2-description/2026.11.26/)。WUJI Hand 1 的模型在 `src/wuji_mjlab/assets/robots/wuji-description` 子模块里，默认不拉取；训练、部署或测试 WUJI Hand 1 之前先拉取：
+这一步生成训练与评测用的 `default` 环境。WUJI Hand 2 的模型来自 `pixi install` 安装的 PyPI 包 [wuji-hand2-2-description 2026.12.21](https://pypi.org/project/wuji-hand2-2-description/2026.12.21/)。WUJI Hand 1 的模型在 `src/wuji_mjlab/assets/robots/wuji-description` 子模块里，默认不拉取；训练、部署或测试 WUJI Hand 1 之前先拉取：
 
 ```bash
 git submodule update --init src/wuji_mjlab/assets/robots/wuji-description

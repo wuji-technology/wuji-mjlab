@@ -7,6 +7,70 @@ and this project uses calendar versioning (YYYY.M.D).
 
 ## [Unreleased]
 
+## [2026.12.25]
+
+### Breaking
+
+- WUJI Hand 2 checkpoints and policy packages from `v2026.12.8` or earlier are
+  incompatible with this release's `2026.12.21` hand model and SDK; use the
+  `v2026.12.25` asset bundle (or retrain with this release) and upgrade hand
+  firmware to `3.3.1` (`3.3.0+` recommended; `3.1.0+` minimum).
+- `train` and `play` now default `--task` (and the `reorient` alias) to
+  `WujiHand2_Reorient` instead of `WujiHand_Reorient`, and `pen-policy`
+  defaults `--jmode` to `default` (10-degree pitched jig mount) instead of
+  `neg90`.
+
+### Added
+
+- Retrained WUJI Hand 2 Reorient and PenSpin policies in the `v2026.12.25`
+  asset bundle.
+- Studio rendering on deployment mirror viewers (`render`, `pen-policy`,
+  `pen-sim`), enabled by default with collision shells and debug axes hidden
+  (pass `--no-hq-render` for the raw low-load debug view).
+- `--mock-cube` on `reorient-deploy` `play-real` (with `--mock`) for
+  camera-free and hardware-free pipeline smoke checks.
+- `CITATION.cff` software citation metadata at the repository root.
+
+### Changed
+
+- Upgrade `wuji-hand2-2-description` and `wuji_sdk` to `2026.12.21`: WUJI
+  Hand 2 tasks use the upstream joint dynamics, firmware torque limits, and
+  shared calibration-jig collisions directly.
+- `WujiHand2_Reorient` runs 200 Hz physics (50 Hz control) with smoother action
+  regularization.
+- Default all tasks to TensorBoard logging; W&B logging also accepts
+  `--agent.wandb-project` and honors local `wandb login` or
+  `WANDB_MODE=offline`.
+- `pixi run export-onnx` auto-detects Reorient checkpoints and records `sim_dt`
+  in sidecar `config.json`; Reorient evaluation infers hand and timing settings
+  from that sidecar and adds deterministic `--seed`.
+- README and task guides point to the `v2026.12.25` release assets with
+  login-free `curl` downloads and offline simulation quickstarts.
+
+### Removed
+
+- `timing.jv_lowpass_cutoff_hz` in `deploy/pen_spin/config/control.yaml`;
+  `pen-spin-deploy` now reads joint velocity directly from `wuji_sdk`.
+- Development script
+  `src/wuji_mjlab/tasks/reorient/tooling/validate_recurrent_onnx.py`; evaluate
+  exported ONNX policies with `eval_success_rate.py`.
+
+### Fixed
+
+- Resumed training runs apply the resumed iteration to step-scaled curricula
+  from the first step, and `play_rsl_rl.py --config` forwards YAML overrides
+  consistently with `train_rsl_rl.py`.
+- Reorient CPU evaluation aligns its physics integrator, contact solver, and
+  timestep with training so WUJI Hand 2 rollouts stay stable.
+- Left-hand WUJI Hand 2 palm/overlay collision masks no longer self-collide
+  with finger covers, and installed package data includes all jig and object
+  assets.
+- `reorient-deploy` treats `wuji_sdk` `Info` joint diagnostics as non-fatal
+  during fast finger motion, and `cube_world_observer.py --help` runs without
+  the Hikvision MVS SDK installed.
+- `pen_world_observer.py --source synthetic` initializes a synthetic world
+  frame immediately without a camera.
+
 ## [2026.12.8]
 
 ### Breaking
@@ -146,7 +210,8 @@ and this project uses calendar versioning (YYYY.M.D).
 - Released the initial public version with the `WujiHand_Reorient` task, a
   pretrained checkpoint, and the sim-to-real deployment bridge.
 
-[Unreleased]: https://github.com/wuji-technology/wuji-mjlab/compare/v2026.12.8...HEAD
+[Unreleased]: https://github.com/wuji-technology/wuji-mjlab/compare/v2026.12.25...HEAD
+[2026.12.25]: https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.12.25
 [2026.12.8]: https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.12.8
 [2026.10.22]: https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.10.22
 [2026.9.27]: https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.9.27

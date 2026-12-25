@@ -18,31 +18,45 @@ _WALL_CLOCK_TAGS = frozenset(
 )
 
 
-def require_wandb_project() -> str:
-  """Read the W&B project after checking explicit environment configuration.
+def _has_wandb_auth() -> bool:
+  if os.environ.get("WANDB_MODE", "").strip().lower() in {"offline", "disabled"}:
+    return True
+  if os.environ.get("WANDB_API_KEY", "").strip():
+    return True
+  try:
+    return bool((wandb.api.api_key or "").strip())
+  except Exception:
+    return False
+
+
+def require_wandb_project(configured_project: str | None = None) -> str:
+  """Read the W&B project after checking explicit project and auth settings.
 
   Returns:
-    The project named by WANDB_PROJECT.
+    The project named by WANDB_PROJECT, or ``configured_project`` if unset.
 
   Raises:
-    ValueError: WANDB_PROJECT or WANDB_API_KEY is missing or blank.
+    ValueError: No project is configured or W&B authentication is unavailable.
   """
-  missing = [
-    name
-    for name in ("WANDB_PROJECT", "WANDB_API_KEY")
-    if not os.environ.get(name, "").strip()
-  ]
+  env_project = os.environ.get("WANDB_PROJECT", "").strip()
+  cfg_project = (configured_project or "").strip()
+  project = env_project or cfg_project
+  missing: list[str] = []
+  if not project:
+    missing.append("WANDB_PROJECT (or --agent.wandb-project)")
+  if not _has_wandb_auth():
+    missing.append("WANDB_API_KEY (or wandb login / WANDB_MODE=offline)")
   if missing:
     raise ValueError(
-      f"W&B logging requires environment variables: {', '.join(missing)}. "
+      f"W&B logging requires: {', '.join(missing)}. "
       "Set them explicitly or use --agent.logger tensorboard."
     )
-  return os.environ["WANDB_PROJECT"].strip()
+  return project
 
 
 class WujiWandbLogWriter(WandbLogWriter):
   def __init__(self, log_dir: str, project_name: str) -> None:
-    project = require_wandb_project()
+    project = require_wandb_project(project_name)
     if project_name != project:
       raise ValueError("W&B project_name must match WANDB_PROJECT")
     super().__init__(log_dir, project_name)

@@ -6,9 +6,9 @@
 
 | Resource | Download | Bundle directory |
 |---|---|---|
-| Cube models, print files and textures | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) | `reorient/hardware/` |
-| WUJI Hand 1 mounting jig | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) | `hardware/hand1/` |
-| WUJI Hand 2 mounting jig | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) | `hardware/hand2/` |
+| Cube models, print files and textures | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip) | `reorient/hardware/` |
+| WUJI Hand 1 mounting jig | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip) | `hardware/hand1/` |
+| WUJI Hand 2 mounting jig | [Asset bundle](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip) | `hardware/hand2/` |
 
 Checkpoint Release links are maintained in [Deploy](deploy.md).
 
@@ -65,8 +65,9 @@ section 5 geometry checks pass.
   `wuji_reorient_deploy/drivers/hand1.py`. The host connects via a single USB cable (the hand
   exposes a USB CDC interface on STMicroelectronics vendor ID 0483).
 - **WUJI Hand 2, right hand**. Use the shared `hardware/hand2/` jig and matching
-  assembly drawing. Deployment drives it only in MIT_V2, which needs firmware
-  3.1.0 or later on the main controller and the joints
+  assembly drawing. Deployment drives it only in MIT_V2, which requires firmware
+  3.1.0+ (minimum) and recommends upgrading to 3.3.1 (`3.3.0+`) on the main
+  controller and the joints
   ([upgrade guide](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade)).
 - **Hand mounting jig** — 3D-printed PLA base bolted to an aluminum
   honeycomb breadboard. Detailed BOM and assembly in section 5.1; CAD
@@ -155,7 +156,7 @@ Troubleshooting:
 Run `pixi install -e reorient-deploy` from the repo root. Smoke-test:
 
 ```bash
-pixi run -e reorient-deploy python -c "import cv2, pupil_apriltags, zmq, wujihandpy; print(cv2.__version__)"
+pixi run -e reorient-deploy python -c "import cv2, pupil_apriltags, zmq, wujihandpy, wuji_sdk; print(cv2.__version__)"
 ```
 
 The WUJI Hand 1 model is read from the `wuji-description` submodule, which is not
@@ -169,10 +170,10 @@ release-bundled assets. Download the release zip:
 
 ```bash
 # Requires the GitHub CLI (https://cli.github.com) and unzip.
-# Run once in a directory without an existing release-assets folder.
-gh release download v2026.12.8 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.12.8-assets.zip'
-unzip wuji-mjlab-v2026.12.8-assets.zip
-mv -T wuji-mjlab-v2026.12.8-assets release-assets
+gh release download v2026.12.25 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.12.25-assets.zip'
+unzip wuji-mjlab-v2026.12.25-assets.zip
+if [ -e release-assets ]; then mv release-assets "release-assets.bak-$(date +%Y%m%d%H%M%S)"; fi
+mv -T wuji-mjlab-v2026.12.25-assets release-assets
 ```
 
 The cube bundle is
@@ -188,8 +189,8 @@ pixi run -e reorient-deploy python deploy/reorient/tools/view_release_cube.py \
 ```
 
 > Without the `gh` CLI, browse to the
-> [v2026.12.8 release page](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.12.8),
-> download the `wuji-mjlab-v2026.12.8-assets.zip` attachment manually, then run
+> [v2026.12.25 release page](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.12.25),
+> download the `wuji-mjlab-v2026.12.25-assets.zip` attachment manually, then run
 > the same `unzip` and `mv` commands from this directory.
 
 ### 3.1 3D-printing the cube
@@ -349,6 +350,7 @@ of the 8 × 8-cell black frame: 50.4 mm, or 6.3 mm per cell. The complete
    degrade pose estimation. ImageMagick:
 
    ```bash
+   # Run inside apriltag-imgs/
    # 10 px → 1488 px (63 mm at 600 dpi); nearest-neighbor via -filter point
    # Requires ImageMagick 6; use magick instead of convert for version 7
    convert tag36h11/tag36_11_00000.png -filter point -resize 14880% tag_63mm_600dpi.png
@@ -395,7 +397,7 @@ behind the wrist, out of the camera's field of view.
 The bill of materials and dimensions are in `hardware/hand1/assembly.pdf` (WUJI Hand 1) and `hardware/hand2/assembly.pdf` (WUJI Hand 2) of the asset bundle.
 
 **Assembly**:
-1. Print `base.3mf` (from the release attachment) on a PLA-capable
+1. Print `hardware/hand1/base.3mf` (WUJI Hand 1) or `hardware/hand2/base.3mf` (WUJI Hand 2) (from the release attachment) on a PLA-capable
    FDM printer — Bambu Lab profile is bundled in the file.
 2. Place the base on the aluminum honeycomb breadboard with the
    wrist-mount cradle facing forward. The base has four

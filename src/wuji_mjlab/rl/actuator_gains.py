@@ -113,6 +113,8 @@ def write_gain_record(
   the scene's ``<entity_name>/`` prefix), in the entity's joint order.
   """
   _, joint_names = scene[entity_name].find_joints_by_actuator_names((".*",))
+  if not joint_names:
+    raise ValueError(f"Entity {entity_name!r} has no actuated joints")
   gains = actuator_gain_config(model, [f"{entity_name}/{name}" for name in joint_names])
   path = gain_record_path(run_dir)
   path.parent.mkdir(parents=True, exist_ok=True)
@@ -124,13 +126,14 @@ def write_gain_record(
   return path
 
 
-def recorded_gain_config(
-  run_dir: str | Path, joint_order: Sequence[str]
-) -> dict[str, list[float]]:
-  """Return the gains the run recorded, as the ``config.json`` gain fields.
+def recorded_gain_record(
+  run_dir: str | Path,
+  expected_joint_order: Sequence[str] | None = None,
+) -> tuple[list[str], dict[str, list[float]]]:
+  """Return the recorded ``(joint_order, gains)`` from ``params/actuator_gains.yaml``.
 
-  Raises if the run has no record, the record is malformed, or its joint order
-  is not ``joint_order``, the order of the policy's action vector.
+  Raises if the run has no record, the record is malformed, or
+  ``expected_joint_order`` is provided and does not match the recorded order.
   """
   path = gain_record_path(run_dir)
   if not path.is_file():
@@ -172,9 +175,20 @@ def recorded_gain_config(
         f"{path}: {key} must hold one finite positive number per joint in joint_order"
       )
     gains[key] = [float(v) for v in values]
-  if joints != list(joint_order):
+  if expected_joint_order is not None and joints != list(expected_joint_order):
     raise ValueError(
       f"{path}: recorded joint_order {joints} differs from the policy's "
-      f"joint_order {list(joint_order)}"
+      f"joint_order {list(expected_joint_order)}"
     )
-  return gains
+  return list(joints), gains
+
+
+def recorded_gain_config(
+  run_dir: str | Path, joint_order: Sequence[str]
+) -> dict[str, list[float]]:
+  """Return the gains the run recorded, as the ``config.json`` gain fields.
+
+  Raises if the run has no record, the record is malformed, or its joint order
+  is not ``joint_order``, the order of the policy's action vector.
+  """
+  return recorded_gain_record(run_dir, joint_order)[1]

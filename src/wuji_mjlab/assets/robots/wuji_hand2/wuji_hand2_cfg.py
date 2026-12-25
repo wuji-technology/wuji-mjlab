@@ -16,7 +16,12 @@ if TYPE_CHECKING:
   from mjlab.entity import EntityCfg
 
 
-def get_wuji_hand2_cfg(hand_side: str = "right", root: str = "mount") -> EntityCfg:
+def get_wuji_hand2_cfg(
+  hand_side: str = "right",
+  root: str = "mount",
+  *,
+  strip_mount_collision: bool = True,
+) -> EntityCfg:
   """Build the WUJI Hand 2 EntityCfg for the requested side and root body."""
   from mjlab.actuator import XmlActuatorCfg
   from mjlab.entity import EntityArticulationInfoCfg, EntityCfg
@@ -37,7 +42,13 @@ def get_wuji_hand2_cfg(hand_side: str = "right", root: str = "mount") -> EntityC
       },
       joint_vel={".*": 0.0},
     ),
-    spec_fn=partial(load_hand2_spec, glove_xml_path(hand_side), hand_side, root),
+    spec_fn=partial(
+      load_hand2_spec,
+      glove_xml_path(hand_side),
+      hand_side,
+      root,
+      strip_mount_collision=strip_mount_collision,
+    ),
     articulation=EntityArticulationInfoCfg(
       actuators=(
         XmlActuatorCfg(
@@ -47,3 +58,6 @@ def get_wuji_hand2_cfg(hand_side: str = "right", root: str = "mount") -> EntityC
       soft_joint_pos_limit_factor=0.9,
     ),
   )
+
+
+__all__ = ["get_wuji_hand2_cfg"]

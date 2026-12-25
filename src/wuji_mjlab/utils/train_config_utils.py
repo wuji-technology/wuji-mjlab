@@ -20,7 +20,7 @@ def _flatten_overrides(prefix: str, tree: Any, out: list[str]) -> None:
 
 
 def load_train_config(path: str | Path) -> tuple[str | None, list[str], list[str]]:
-  """Load a YAML training config."""
+  """Load task, env/agent overrides, and train-only CLI args from a YAML config."""
   path = Path(path)
   data = yaml.safe_load(path.read_text()) or {}
   if not isinstance(data, dict):

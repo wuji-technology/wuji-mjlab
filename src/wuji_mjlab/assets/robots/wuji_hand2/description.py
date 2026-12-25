@@ -9,6 +9,7 @@ path, so it must not import torch, mjlab or any other wuji_mjlab module.
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
+from collections.abc import Mapping
 from pathlib import Path
 
 import mujoco
@@ -17,6 +18,70 @@ import wuji_hand2_2_description
 
 HAND_SIDES = ("right", "left")
 _ROOTS = ("mount", "palm")
+# Vendor hardware collision bitmasks: exclude same-side cover contype (right: bit 3/8; left: bit 2/4).
+HAND2_HARDWARE_CONTYPE = 2
+HAND2_HARDWARE_CONAFFINITY = 0x7FFFFFF7
+HAND2_HARDWARE_CONAFFINITY_BY_SIDE: dict[str, int] = {
+  "right": 0x7FFFFFF7,
+  "left": 0x7FFFFFFB,
+}
+
+
+def hand2_hardware_conaffinity(hand_side: str = "right") -> int:
+  check_hand_side(hand_side)
+  return HAND2_HARDWARE_CONAFFINITY_BY_SIDE[hand_side]
+
+
+# Firmware MIT_V2 effort_limit caps (N*m); higher values are silently clamped and fail deploy readback.
+HAND2_FIRMWARE_TORQUE_LIMITS_NM: dict[str, float] = {
+  "right_finger1_joint1": 0.8272,
+  "right_finger1_joint2": 0.709,
+  "right_finger1_joint3": 0.4432,
+  "right_finger1_joint4": 0.2658,
+  "right_finger2_joint1": 0.8272,
+  "right_finger2_joint2": 0.3346,
+  "right_finger2_joint3": 0.3346,
+  "right_finger2_joint4": 0.3346,
+  "right_finger3_joint1": 0.8272,
+  "right_finger3_joint2": 0.3346,
+  "right_finger3_joint3": 0.3346,
+  "right_finger3_joint4": 0.3346,
+  "right_finger4_joint1": 0.8272,
+  "right_finger4_joint2": 0.3346,
+  "right_finger4_joint3": 0.3346,
+  "right_finger4_joint4": 0.3346,
+  "right_finger5_joint1": 0.8922,
+  "right_finger5_joint2": 0.223,
+  "right_finger5_joint3": 0.223,
+  "right_finger5_joint4": 0.223,
+}
+
+
+def hand2_firmware_torque_limits(hand_side: str = "right") -> dict[str, float]:
+  """Return per-joint firmware torque ceilings (N*m) for ``hand_side``."""
+  check_hand_side(hand_side)
+  return {
+    side_name(joint, hand_side): limit
+    for joint, limit in HAND2_FIRMWARE_TORQUE_LIMITS_NM.items()
+  }
+
+
+def apply_hand2_torque_limits(
+  spec: mujoco.MjSpec, force_limits: Mapping[str, float]
+) -> mujoco.MjSpec:
+  """Apply matching actuator and joint torque limits so neither clips ahead of the other."""
+  actuators = {actuator.target: actuator for actuator in spec.actuators}
+  for joint_name, limit in force_limits.items():
+    try:
+      actuator = actuators[joint_name]
+    except KeyError as exc:
+      raise ValueError(f"missing WUJI Hand 2 actuator for {joint_name!r}") from exc
+    actuator.forcerange = (-limit, limit)
+    actuator.forcelimited = mujoco.mjtLimited.mjLIMITED_TRUE
+    joint = spec.joint(joint_name)
+    joint.actfrcrange = (-limit, limit)
+    joint.actfrclimited = mujoco.mjtLimited.mjLIMITED_TRUE
+  return spec
 
 
 def check_hand_side(hand_side: str) -> None:
@@ -394,8 +459,6 @@ def _strip_materials(spec: mujoco.MjSpec) -> None:
     spec.delete(material)
 
 
-# The mount's display mesh stays; only its collision geom goes, so the model
-# matches what the shipped policies were trained on (no mount collider).
 def _strip_mount_collision(spec: mujoco.MjSpec, hand_side: str) -> None:
   spec.delete(spec.geom(f"{hand_side}_mount_col"))
 
@@ -468,7 +531,11 @@ def palm_pose_in_mount(
 
 
 def load_hand2_spec(
-  xml_path: Path, hand_side: str = "right", root: str = "mount"
+  xml_path: Path,
+  hand_side: str = "right",
+  root: str = "mount",
+  *,
+  strip_mount_collision: bool = True,
 ) -> mujoco.MjSpec:
   """Load the glove MJCF as the task-named model.
 
@@ -493,5 +560,6 @@ def load_hand2_spec(
   _strip_imu_sensors(spec, hand_side)
   _strip_materials(spec)
   spec = _apply_task_names(spec, WUJI_HAND2_TASK_NAMES_BY_SIDE[hand_side])
-  _strip_mount_collision(spec, hand_side)
+  if strip_mount_collision:
+    _strip_mount_collision(spec, hand_side)
   return spec

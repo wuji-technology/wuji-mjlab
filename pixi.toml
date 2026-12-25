@@ -1,6 +1,6 @@
 [workspace]
 name = "wuji-mjlab"
-version = "2026.12.8"
+version = "2026.12.25"
 description = "Reinforcement learning and sim-to-real deployment for the WUJI Hand dexterous manipulation platform, built on mjlab and MuJoCo Warp."
 license = "Apache-2.0"
 channels = ["https://prefix.dev/conda-forge"]
@@ -23,7 +23,7 @@ no-build-isolation = ["wuji-mjlab"]
 [feature.train.pypi-dependencies]
 wuji-mjlab = { path = ".", editable = true }
 # WUJI Hand 2.2 MJCF and meshes; WUJI Hand 1 still comes from the wuji-description submodule.
-wuji-hand2-2-description = "==2026.11.26"
+wuji-hand2-2-description = "==2026.12.21"
 mjlab = { version = "==1.6.0", extras = ["cu128"] }
 rsl-rl-lib = "==5.4.2"
 onnxruntime = ">=1.24.4, <2"
@@ -71,7 +71,7 @@ opencv-contrib-python = ">=4.13,<5"
 pupil-apriltags = ">=1.0"
 pyzmq = ">=27.0"
 pyyaml = ">=6.0"
-wuji-hand2-2-description = "==2026.11.26"
+wuji-hand2-2-description = "==2026.12.21"
 onnxruntime = ">=1.24.4, <2"
 mujoco = ">=3.3, <4"
 numpy = ">=2.0,<3"
@@ -83,18 +83,18 @@ pillow = ">=12.2,<13"  # trimesh drops the cube's tag texture without it
 # pin <2: trimesh mesh.show() incompatible with pyglet 2.x (as of trimesh 4.12)
 pyglet = ">=1.5,<2"
 wujihandpy = "==1.5.1"  # gen1 driver; lazy import keeps gen2 and --mock usable without it
-wuji_sdk = "==2026.11.23"  # gen2 driver; its wheel is manylinux_2_17, so it adds no glibc floor; lazy import keeps --mock usable
+wuji_sdk = "==2026.12.21"  # gen2 driver; its wheel is manylinux_2_17, so it adds no glibc floor; lazy import keeps --mock usable
 # Hikvision MVS is not on PyPI; deployment requires its vendor SDK to be installed separately.
 
 [feature.pen-spin-deploy.pypi-dependencies]
 wuji-pen-spin-deploy = { path = "deploy/pen_spin", editable = true }
-wuji-hand2-2-description = "==2026.11.26"
+wuji-hand2-2-description = "==2026.12.21"
 onnxruntime = ">=1.24.4, <2"
 mujoco = ">=3.3, <4"
 pyzmq = ">=27.0"
 pyyaml = ">=6.0"
 opencv-contrib-python = ">=4.13,<5"
-wuji_sdk = "==2026.11.23"
+wuji_sdk = "==2026.12.21"
 # Hikvision MVS is not on PyPI; deployment requires its vendor SDK to be installed separately.
 
 # Task names live in one namespace per environment, so each deploy task gets its

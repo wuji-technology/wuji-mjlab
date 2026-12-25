@@ -43,7 +43,7 @@ def wuji_hand2_pen_spin_ppo_runner_cfg(
       max_grad_norm=1.0,
     ),
     experiment_name="wuji_pen_spin",
-    logger="wandb",
+    logger="tensorboard",
     wandb_project=os.environ.get("WANDB_PROJECT", ""),
     run_name=run_name,
     save_interval=500,

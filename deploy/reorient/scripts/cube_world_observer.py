@@ -9,7 +9,7 @@ import sys
 import queue
 import threading
 import time
-from ctypes import *
+from ctypes import POINTER, cast, string_at
 from pathlib import Path
 
 import cv2
@@ -36,11 +36,33 @@ from wuji_reorient_deploy.mvs_sdk import ensure_mvs_importable
 
 ROOT_DIR = str(Path(__file__).resolve().parents[1])
 
-# The Hikvision MVS SDK is a vendor install (not on PyPI, not vendored here),
-# so MvImport has to come off a system path; see wuji_reorient_deploy/mvs_sdk.py.
-ensure_mvs_importable()
 
-from MvImport.MvCameraControl_class import *
+def _load_mvs_sdk():
+    ensure_mvs_importable()
+    from MvImport.MvCameraControl_class import (  # type: ignore
+        MV_CC_DEVICE_INFO,
+        MV_CC_DEVICE_INFO_LIST,
+        MV_FRAME_OUT,
+        MV_GIGE_DEVICE,
+        MV_TRIGGER_MODE_OFF,
+        MV_USB_DEVICE,
+        MV_ACCESS_Exclusive,
+        MvCamera,
+        PixelType_Gvsp_BayerGB8,
+    )
+
+    return {
+        "MV_ACCESS_Exclusive": MV_ACCESS_Exclusive,
+        "MV_CC_DEVICE_INFO": MV_CC_DEVICE_INFO,
+        "MV_CC_DEVICE_INFO_LIST": MV_CC_DEVICE_INFO_LIST,
+        "MV_FRAME_OUT": MV_FRAME_OUT,
+        "MV_GIGE_DEVICE": MV_GIGE_DEVICE,
+        "MV_TRIGGER_MODE_OFF": MV_TRIGGER_MODE_OFF,
+        "MV_USB_DEVICE": MV_USB_DEVICE,
+        "MvCamera": MvCamera,
+        "PixelType_Gvsp_BayerGB8": PixelType_Gvsp_BayerGB8,
+    }
+
 
 try:
     from pupil_apriltags import Detector as AprilTagDetector
@@ -288,21 +310,34 @@ class CubeWorldObserver:
                  cube_config_path: str | None = None):
         self.visualize = visualize
         self._cube_config_path = cube_config_path or CUBE_CONFIG_FILE
+        self._mv_camera_cls = None
+        self.cam = None
+        self.zmq_socket = None
+        self.zmq_context = None
 
         print("Initializing camera...")
-        MvCamera.MV_CC_Initialize()
-        deviceList = MV_CC_DEVICE_INFO_LIST()
-        MvCamera.MV_CC_EnumDevices(MV_GIGE_DEVICE | MV_USB_DEVICE, deviceList)
+        mvs = _load_mvs_sdk()
+        mv_camera_cls = mvs["MvCamera"]
+        mv_camera_cls.MV_CC_Initialize()
+        self._mv_camera_cls = mv_camera_cls
+        deviceList = mvs["MV_CC_DEVICE_INFO_LIST"]()
+        mv_camera_cls.MV_CC_EnumDevices(
+            mvs["MV_GIGE_DEVICE"] | mvs["MV_USB_DEVICE"], deviceList
+        )
 
         if deviceList.nDeviceNum == 0:
+            mv_camera_cls.MV_CC_Finalize()
+            self._mv_camera_cls = None
             raise RuntimeError("No camera found!")
 
-        self.cam = MvCamera()
-        stDevice = cast(deviceList.pDeviceInfo[0], POINTER(MV_CC_DEVICE_INFO)).contents
+        self.cam = mv_camera_cls()
+        stDevice = cast(
+            deviceList.pDeviceInfo[0], POINTER(mvs["MV_CC_DEVICE_INFO"])
+        ).contents
         self.cam.MV_CC_CreateHandle(stDevice)
-        self.cam.MV_CC_OpenDevice(MV_ACCESS_Exclusive, 0)
-        self.cam.MV_CC_SetEnumValue("TriggerMode", MV_TRIGGER_MODE_OFF)
-        self.cam.MV_CC_SetEnumValue("PixelFormat", PixelType_Gvsp_BayerGB8)
+        self.cam.MV_CC_OpenDevice(mvs["MV_ACCESS_Exclusive"], 0)
+        self.cam.MV_CC_SetEnumValue("TriggerMode", mvs["MV_TRIGGER_MODE_OFF"])
+        self.cam.MV_CC_SetEnumValue("PixelFormat", mvs["PixelType_Gvsp_BayerGB8"])
         setup_camera_capture(self.cam, _cam_cfg)
         setup_camera_roi(self.cam, _cam_cfg)
         self.cam.MV_CC_StartGrabbing()
@@ -335,7 +370,7 @@ class CubeWorldObserver:
         self.zmq_socket.bind(f"tcp://*:{zmq_port}")
         print(f"ZMQ publisher on port {zmq_port}")
 
-        self.stOutFrame = MV_FRAME_OUT()
+        self.stOutFrame = mvs["MV_FRAME_OUT"]()
         self.world_pose = None
         self.frame_count = 0
         self.last_print_time = 0
@@ -1155,12 +1190,20 @@ class CubeWorldObserver:
         """Release resources."""
         if self.visualize:
             cv2.destroyAllWindows()
-        self.cam.MV_CC_StopGrabbing()
-        self.cam.MV_CC_CloseDevice()
-        self.cam.MV_CC_DestroyHandle()
-        MvCamera.MV_CC_Finalize()
-        self.zmq_socket.close()
-        self.zmq_context.term()
+        if self.cam is not None:
+            self.cam.MV_CC_StopGrabbing()
+            self.cam.MV_CC_CloseDevice()
+            self.cam.MV_CC_DestroyHandle()
+            self.cam = None
+        if self._mv_camera_cls is not None:
+            self._mv_camera_cls.MV_CC_Finalize()
+            self._mv_camera_cls = None
+        if self.zmq_socket is not None:
+            self.zmq_socket.close()
+            self.zmq_socket = None
+        if self.zmq_context is not None:
+            self.zmq_context.term()
+            self.zmq_context = None
         print("Cleanup done.")
 
 

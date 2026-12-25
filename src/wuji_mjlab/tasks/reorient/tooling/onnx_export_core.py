@@ -561,6 +561,7 @@ def _build_config(run_dir: str, env_cfg: dict[str, Any] | None) -> dict[str, Any
       timestep = float(mujoco_cfg["timestep"])
     else:
       timestep = float(sim_cfg.get("timestep", 0.01))
+  config["sim_dt"] = timestep
   config["ctrl_dt"] = decimation * timestep
 
   observations = env_cfg.get("observations", {})
@@ -577,11 +578,11 @@ def _build_config(run_dir: str, env_cfg: dict[str, Any] | None) -> dict[str, Any
   return config
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
   parser = argparse.ArgumentParser(description="Export policy checkpoint to ONNX")
   parser.add_argument("checkpoint", help="Path to model_*.pt checkpoint file")
   parser.add_argument("--filename", default="policy.onnx", help="Output ONNX filename")
-  args = parser.parse_args()
+  args = parser.parse_args(argv)
 
   checkpoint_path = args.checkpoint
   if not os.path.exists(checkpoint_path):

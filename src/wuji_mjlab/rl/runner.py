@@ -30,7 +30,7 @@ class WujiOnPolicyRunner(MjlabOnPolicyRunner):
     if log_dir is not None and train_cfg.get("logger") == "wandb":
       from wuji_mjlab.rl.log_writer import require_wandb_project
 
-      train_cfg["wandb_project"] = require_wandb_project()
+      train_cfg["wandb_project"] = require_wandb_project(train_cfg.get("wandb_project"))
       train_cfg["logger"] = {
         "class_name": "wuji_mjlab.rl.log_writer:WujiWandbLogWriter",
         "project_name": train_cfg["wandb_project"],
@@ -98,6 +98,10 @@ class WujiOnPolicyRunner(MjlabOnPolicyRunner):
     # must span the whole run, not only the new iterations.
     self.env.unwrapped.max_common_steps = (
       total_iterations * self.cfg["num_steps_per_env"]
+    )
+    # Sync step-scaled curricula on resume immediately; empty env_ids leaves episode-driven terms untouched.
+    self.env.unwrapped.curriculum_manager.compute(
+      torch.empty(0, dtype=torch.long, device=self.env.unwrapped.device)
     )
     super().learn(num_learning_iterations, init_at_random_ep_len)
 

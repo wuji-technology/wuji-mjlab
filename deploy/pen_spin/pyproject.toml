@@ -1,13 +1,16 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "wuji-pen-spin-deploy"
-version = "2026.12.8"
+version = "2026.12.25"
 description = "Torch-free fixed-wrist pen-spin runtime for the WUJI Hand."
 requires-python = ">=3.11"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+authors = [
+    { name = "Wuji Technology Co., Ltd.", email = "support@wuji.tech" }
+]
 dependencies = []
 
 [tool.setuptools]

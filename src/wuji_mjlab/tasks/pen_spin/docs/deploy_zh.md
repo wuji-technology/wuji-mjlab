@@ -8,7 +8,23 @@
 
 ## 策略
 
-将 [v2026.12.8 合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.8/wuji-mjlab-v2026.12.8-assets.zip) 内的 `pen_spin/checkpoints/` 复制到仓库的 `src/wuji_mjlab/tasks/pen_spin/data/checkpoints/`，保留目录及下方所有配套文件。
+下载并解压 [v2026.12.25 合并资源包](https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip)（若 `release-assets/` 已是本版本可跳过），然后将包内的 `pen_spin/checkpoints/` 复制到仓库的 `src/wuji_mjlab/tasks/pen_spin/data/checkpoints/`，保留目录及下方所有配套文件。
+
+```bash
+# 方式 A：GitHub CLI
+gh release download v2026.12.25 --repo wuji-technology/wuji-mjlab --pattern 'wuji-mjlab-v2026.12.25-assets.zip'
+
+# 方式 B：curl（无需登录 GitHub）
+curl -fLO https://github.com/wuji-technology/wuji-mjlab/releases/download/v2026.12.25/wuji-mjlab-v2026.12.25-assets.zip
+
+unzip wuji-mjlab-v2026.12.25-assets.zip
+if [ -e release-assets ]; then mv release-assets "release-assets.bak-$(date +%Y%m%d%H%M%S)"; fi
+mv -T wuji-mjlab-v2026.12.25-assets release-assets
+
+# 将策略目录复制到任务目录
+mkdir -p src/wuji_mjlab/tasks/pen_spin/data
+cp -r release-assets/pen_spin/checkpoints src/wuji_mjlab/tasks/pen_spin/data/
+```
 
 ```text
 src/wuji_mjlab/tasks/pen_spin/data/checkpoints/03_continuous_multi_axis/
@@ -35,7 +51,7 @@ src/wuji_mjlab/tasks/pen_spin/data/checkpoints/03_continuous_multi_axis/
 
 ## 硬件与环境
 
-准备 WUJI Hand 2、250 mm 标签笔、腕部 AprilTag、Hikrobot 相机和厂商 MVS SDK。标签笔对应 178 mm 裸露笔杆、14.9 mm 杆直径。手的主控与关节固件必须为 3.1.0 或更高，升级见[升级说明](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade)。连接后，`pen-policy` 先检查固件版本，更旧就报错退出并提示升级；随后把手切到 MIT_V2，写入策略 `config.json` 中的增益与力矩上限，逐项读回核对，全部一致才给手上电。部署环境钉住 `wuji_sdk` 2026.11.23。部署环境独立安装：
+准备 WUJI Hand 2、250 mm 标签笔、腕部 AprilTag、Hikrobot 相机和厂商 MVS SDK。标签笔对应 178 mm 裸露笔杆、14.9 mm 杆直径。手的主控与关节固件最低要求 3.1.0 或更高，推荐升级至 3.3.1（`3.3.0+`）以适配 `wuji_sdk` 2026.12.21 与本版力矩上限，升级见[升级说明](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade)。连接后，`pen-policy` 先检查固件版本，低于 3.1.0 就报错退出并提示升级；随后把手切到 MIT_V2，写入策略 `config.json` 中的增益与力矩上限，逐项读回核对，全部一致才给手上电。部署环境钉住 `wuji_sdk` 2026.12.21。部署环境独立安装：
 
 ```bash
 pixi install -e pen-spin-deploy
@@ -80,7 +96,7 @@ pixi run -e pen-spin-deploy pen-policy \
 
 `--motion` 指向随包提供的一段 `.npz` 轨迹；多手场景通过 `--hand-sn "<序列号>"` 指定设备。
 
-`pen-sim` 是可选的独立只读观察器，可用于启动策略前检查观测。
+`pen-sim` 是可选的独立只读观察器，可用于启动策略前检查观测。`pen-policy` 与 `pen-sim` 镜像窗口默认启用高质量渲染（隐藏碰撞壳与调试坐标轴）；若遇到低配/核显机器性能问题，或需要查看调试坐标轴/碰撞壳排查标定对齐，可附加 `--no-hq-render` 切回原始低负载调试渲染。
 
 **控制进程会驱动真机，启动前清空手指运动范围**。程序缓慢到达起始手型后进入 `FROZEN`：
 

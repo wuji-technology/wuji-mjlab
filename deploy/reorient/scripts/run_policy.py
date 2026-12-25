@@ -5,26 +5,43 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import itertools
 import math
 import os
 import re
+import signal
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO
 
 import numpy as np
+import zmq
 from wuji_reorient_deploy import config_loader
 from wuji_reorient_deploy.constants import (
-  cage_up_axis_sign, check_gen_side, joint_names, load_constants
+  cage_up_axis_sign,
+  check_gen_side,
+  joint_names,
+  load_constants,
 )
 from wuji_reorient_deploy.drivers import make_driver
-from wuji_reorient_deploy.math_utils import matrix_from_quat, quat_inv, quat_mul
+from wuji_reorient_deploy.math_utils import (
+  matrix_from_quat,
+  quat_apply,
+  quat_inv,
+  quat_mul,
+)
 from wuji_reorient_deploy.obs_builder import ActionPostprocessor, ObsAssembler
 from wuji_reorient_deploy.onnx_policy import Hand2Gains, ONNXPolicy
-from wuji_reorient_deploy.zmq_bridge import CubeReceiver, GoalPublisher, JointPublisher
+from wuji_reorient_deploy.zmq_bridge import (
+  CubePublisher,
+  CubeReceiver,
+  GoalPublisher,
+  JointPublisher,
+)
 
 _POLICY_DIR = Path(__file__).resolve().parents[1] / "policies"
 
@@ -292,21 +309,128 @@ def _save_log(rec: dict, log_file: BinaryIO) -> None:
     print(f"[run_policy] no ticks recorded, removed the empty log {log_file.name}")
 
 
-def _shutdown(driver, rec: dict | None, log_file: BinaryIO | None) -> None:
-  print("[run_policy] disabling hand…")
-  try:
-    driver.close()
-  except BaseException as e:  # noqa: BLE001 - a failed disable must still be reported
-    print(f"[run_policy] ⚠ driver.close() FAILED: {e} — HAND MAY STILL BE LIVE")
+def _install_signal_handlers() -> None:
+  if threading.current_thread() is not threading.main_thread():
+    return
 
-  if log_file is not None:
+  def _raise_interrupt(signum, _frame):
+    if signum != signal.SIGINT:
+      signal.signal(signum, signal.SIG_IGN)
+    raise KeyboardInterrupt
+
+  if hasattr(signal, "SIGTSTP"):
+    signal.signal(signal.SIGTSTP, signal.SIG_IGN)
+  for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+    sig = getattr(signal, name, None)
+    if sig is not None:
+      signal.signal(sig, _raise_interrupt)
+
+
+class _MockCubeReceiver:
+  """Synthesize an in-cage rotating cube pose in the wrist-tag frame for --mock-cube."""
+
+  def __init__(self, gen: int, hand_side: str, const, publisher=None):
+    if gen == 1:
+      world_cube_pos = np.array([-0.0967, 0.0100, 0.5599], dtype=np.float64)
+      cube_in_palm = quat_apply(quat_inv(const.root_quat), world_cube_pos - const.root_pos)
+    else:
+      right_const = const if hand_side == "right" else load_constants(2, "right")
+      world_cube_pos = np.array([-0.108, 0.0072, 0.5616], dtype=np.float64)
+      cube_in_palm = quat_apply(
+        quat_inv(right_const.root_quat), world_cube_pos - right_const.root_pos
+      )
+      if hand_side == "left":
+        cube_in_palm[1] = -cube_in_palm[1]
+    self._pos_tag = quat_apply(
+      quat_inv(const.tag_in_palm_quat), cube_in_palm - const.tag_in_palm_pos
+    )
+    self._publisher = publisher
+    self._t0 = time.monotonic()
+    self._count = 0
+
+  def _quat_now(self) -> np.ndarray:
+    angle = 0.4 * (time.monotonic() - self._t0)
+    return np.array([math.cos(0.5 * angle), 0.0, 0.0, math.sin(0.5 * angle)], dtype=np.float64)
+
+  def _publish(self, quat: np.ndarray) -> None:
+    if self._publisher is not None:
+      self._publisher.publish(self._pos_tag, quat, frame=self._count)
+
+  def wait_for_fix(self, timeout_s: float) -> bool:
+    del timeout_s
+    self._publish(self._quat_now())
+    return True
+
+  def age_s(self) -> float:
+    return 0.0
+
+  def latest(self) -> tuple[np.ndarray, np.ndarray]:
+    quat = self._quat_now()
+    self._count += 1
+    self._publish(quat)
+    return self._pos_tag.copy(), quat
+
+  @property
+  def count(self) -> int:
+    return self._count
+
+  def close(self) -> None:
+    self._publisher = None
+
+
+@contextlib.contextmanager
+def _ignore_interrupt_signals():
+  if threading.current_thread() is not threading.main_thread():
+    yield
+    return
+  previous = []
+  for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+    sig = getattr(signal, name, None)
+    if sig is not None:
+      previous.append((sig, signal.signal(sig, signal.SIG_IGN)))
+  try:
+    yield
+  finally:
+    for sig, handler in previous:
+      if handler is not None:
+        signal.signal(sig, handler)
+
+
+def _shutdown(driver, rec: dict | None, log_file: BinaryIO | None) -> None:
+  closed = driver is None
+  saved = log_file is None
+  while not (closed and saved):
     try:
-      _save_log(rec, log_file)
-    except BaseException as e:  # noqa: BLE001 - log loss must never mask shutdown
-      print(f"[run_policy] ⚠ per-tick log NOT saved: {e}")
+      with _ignore_interrupt_signals():
+        if not closed:
+          closed = True
+          try:
+            print("[run_policy] disabling hand…")
+          except BaseException:  # noqa: BLE001
+            pass
+          try:
+            driver.close()
+          except BaseException as e:  # noqa: BLE001 - a failed disable must still be reported
+            try:
+              print(f"[run_policy] ⚠ driver.close() FAILED: {e} — HAND MAY STILL BE LIVE")
+            except BaseException:  # noqa: BLE001
+              pass
+
+        if not saved:
+          saved = True
+          try:
+            _save_log(rec, log_file)
+          except BaseException as e:  # noqa: BLE001 - log loss must never mask shutdown
+            try:
+              print(f"[run_policy] ⚠ per-tick log NOT saved: {e}")
+            except BaseException:  # noqa: BLE001
+              pass
+    except KeyboardInterrupt:
+      continue
 
 
 def main() -> None:
+  _install_signal_handlers()
   p = argparse.ArgumentParser()
   p.add_argument("--gen", type=int, choices=(1, 2), default=2,
                 help="hand generation (default: 2)")
@@ -316,6 +440,11 @@ def main() -> None:
   p.add_argument("--sn", type=str, default=None,
                  help="Hand serial number (default: config/control.yaml, else auto-connect)")
   p.add_argument("--mock", action="store_true", help="Run without hardware (MockHandDriver)")
+  p.add_argument(
+    "--mock-cube",
+    action="store_true",
+    help="Synthesize an in-cage cube pose without a camera observer (requires --mock)",
+  )
   p.add_argument("--goal-mode", choices=["so3", "aligned"], default="so3",
                  help="'so3'=uniform goals (as trained); 'aligned'=face-up axis-aligned (simplified)")
   p.add_argument("--initial-goal", default=None,
@@ -363,6 +492,8 @@ def main() -> None:
                         "goes to <name>-YYYYMMDD-HHMMSS.npz instead")
   log.add_argument("--no-log", action="store_true", help="do not record the per-tick log")
   args = p.parse_args()
+  if args.mock_cube and not args.mock:
+    p.error("--mock-cube requires --mock; refusing synthetic cube pose on real hardware")
   try:
     check_gen_side(args.gen, args.hand)
   except ValueError as e:
@@ -392,6 +523,10 @@ def main() -> None:
   driver = None
   rec = None
   log_file = None
+  goal_pub = None
+  joint_pub = None
+  cube_recv = None
+  cube_pub = None
   try:
     const = policy.constants
     cfg = policy.config
@@ -443,7 +578,15 @@ def main() -> None:
     )
     goal_pub = GoalPublisher()
     joint_pub = JointPublisher()
-    cube_recv = CubeReceiver()
+    if args.mock_cube:
+      try:
+        cube_pub = CubePublisher()
+      except zmq.ZMQError as e:
+        print(f"[run_policy] warning: CubePublisher bind failed ({e}); continuing without ZMQ cube publish")
+        cube_pub = None
+      cube_recv = _MockCubeReceiver(args.gen, args.hand, const, publisher=cube_pub)
+    else:
+      cube_recv = CubeReceiver()
     if not cube_recv.wait_for_fix(args.cube_wait):
       raise SystemExit(
         f"[run_policy] no valid cube pose within {args.cube_wait}s — is "
@@ -563,9 +706,17 @@ def main() -> None:
       except Exception:
         pass
   finally:
-    policy.reset()
-    if driver is not None:
-      _shutdown(driver, rec, log_file)
+    _shutdown(driver, rec, log_file)
+    try:
+      policy.reset()
+    except BaseException:  # noqa: BLE001
+      pass
+    for endpoint in (cube_recv, cube_pub, goal_pub, joint_pub):
+      if endpoint is not None and hasattr(endpoint, "close"):
+        try:
+          endpoint.close()
+        except BaseException:  # noqa: BLE001
+          pass
 
 
 if __name__ == "__main__":

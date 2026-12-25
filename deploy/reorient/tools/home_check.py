@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import argparse
 import math
+import signal
+import threading
 import time
 from pathlib import Path
 
@@ -17,7 +19,25 @@ from wuji_reorient_deploy.onnx_policy import ONNXPolicy
 _POLICY_DIR = Path(__file__).resolve().parents[1] / "policies"
 
 
+def _install_signal_handlers() -> None:
+  if threading.current_thread() is not threading.main_thread():
+    return
+
+  def _raise_interrupt(signum, _frame):
+    if signum != signal.SIGINT:
+      signal.signal(signum, signal.SIG_IGN)
+    raise KeyboardInterrupt
+
+  if hasattr(signal, "SIGTSTP"):
+    signal.signal(signal.SIGTSTP, signal.SIG_IGN)
+  for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+    sig = getattr(signal, name, None)
+    if sig is not None:
+      signal.signal(sig, _raise_interrupt)
+
+
 def main() -> None:
+  _install_signal_handlers()
   p = argparse.ArgumentParser()
   p.add_argument("--gen", type=int, choices=(1, 2), default=2,
                 help="hand generation (default: 2)")

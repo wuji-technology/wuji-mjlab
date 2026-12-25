@@ -55,11 +55,7 @@ def joint_acc_rms(env, joint_cfg: SceneEntityCfg) -> torch.Tensor:
 
 
 def actuator_saturation_share(env, asset_cfg: SceneEntityCfg) -> torch.Tensor:
-  """Share of finger actuators at their torque limit this step.
-
-  The simulated counterpart of the firmware's ``current_limit_active`` flag that
-  deploy/pen_spin records per tick, so the two can be read against each other.
-  """
+  """Share of finger actuators at their torque limit this step."""
   asset = env.scene[asset_cfg.name]
   ids = asset.indexing.ctrl_ids[asset_cfg.actuator_ids]
   limits = env.sim.model.actuator_forcerange[:, ids, 1]

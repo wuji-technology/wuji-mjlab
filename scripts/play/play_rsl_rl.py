@@ -34,17 +34,20 @@ def main() -> None:
     "--config",
     type=str,
     default=None,
-    help="Optional YAML whose task selection is used in play mode "
-    "(schema: wuji_mjlab.utils.train_config_utils). Prefer --task.",
+    help="Optional YAML bundling task plus env/agent overrides "
+    "(schema: wuji_mjlab.utils.train_config_utils; YAML 'args' is train-only). "
+    "Prefer --task for plain task selection.",
   )
   known, remaining = parser.parse_known_args()
 
   config_task: str | None = None
+  config_overrides: list[str] = []
   if known.config is not None:
-    config_task, _, _ = load_train_config(known.config)
+    config_task, config_overrides, _ = load_train_config(known.config)
 
   task_from_equals, tyro_args, overrides = split_special_args(remaining)
-  chosen_task = known.task or task_from_equals or config_task or "reorient"
+  overrides = config_overrides + overrides
+  chosen_task = known.task or task_from_equals or config_task or "WujiHand2_Reorient"
   task_id = resolve_task(
     chosen_task,
     task_aliases=DEFAULT_TASK_ALIASES,

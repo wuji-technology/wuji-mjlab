@@ -7,9 +7,11 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 import time
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -160,8 +162,8 @@ class EvalConfig:
   num_trials: int = 100
   trial_timeout: float = 14.0
   success_threshold: float = 0.2
-  success_hold_steps: int = 5
-  goal_switch_delay: int = 20
+  success_hold_steps: int | None = None
+  goal_switch_delay: int | None = None
   drop_height: float = -0.15
   no_viewer: bool = False
   action_scale: float | None = None
@@ -169,9 +171,10 @@ class EvalConfig:
   cube_edge_m: float | None = None
   json_output: Path | None = None
   warmup_time_s: float = 0.4
-  hand: str = "hand1"
+  hand: str | None = None
   hand_side: str = "right"
   history_len: int | None = None
+  seed: int | None = 0
 
 
 @dataclass(frozen=True)
@@ -196,6 +199,7 @@ class EvalResult:
   mean_min_ori_error_rad: float
   trials: list[TrialOutcome] = field(default_factory=list)
   train_config: dict[str, Any] = field(default_factory=dict)
+  output_dir: Path | None = None
 
   def to_json(self) -> dict[str, Any]:
     """JSON-serializable dict; paths rendered as strings."""
@@ -218,8 +222,10 @@ class EvalResult:
         "hand": cfg.hand,
         "hand_side": cfg.hand_side,
         "history_len": cfg.history_len,
+        "seed": cfg.seed,
       },
       "onnx_path_resolved": str(self.onnx_path_resolved),
+      "output_dir": str(self.output_dir) if self.output_dir is not None else None,
       "success_rate": self.success_rate,
       "drop_rate": self.drop_rate,
       "timeout_rate": self.timeout_rate,
@@ -247,6 +253,43 @@ def _output_dir(config: EvalConfig, onnx_path: Path) -> Path:
   )
 
 
+def _allocate_output_dir(config: EvalConfig, onnx_path: Path) -> Path:
+  if config.json_output is not None:
+    output_dir = config.json_output.parent
+    output_dir.mkdir(parents=True, exist_ok=True)
+    return output_dir
+  base = Path(tempfile.gettempdir()) / "wuji-reorient-eval"
+  base.mkdir(parents=True, exist_ok=True)
+  return Path(
+    tempfile.mkdtemp(
+      prefix=f"{onnx_path.stem}-{datetime.now():%Y%m%d-%H%M%S}-",
+      dir=base,
+    )
+  )
+
+
+def _infer_hand_from_metadata(
+  train_config: dict[str, Any],
+  session: ort.InferenceSession,
+) -> str | None:
+  raw = train_config.get("hand_gen")
+  if raw is None:
+    meta_map = session.get_modelmeta().custom_metadata_map
+    identity_raw = meta_map.get("wuji_policy_identity")
+    if identity_raw:
+      try:
+        identity = json.loads(identity_raw)
+      except json.JSONDecodeError:
+        identity = None
+      if isinstance(identity, dict):
+        raw = identity.get("hand_gen")
+  if raw is None:
+    return None
+  if type(raw) is not int or raw not in (1, 2):
+    raise ValueError(f"Unsupported hand_gen {raw!r}; expected 1 or 2")
+  return "hand1" if raw == 1 else "hand2"
+
+
 def run_eval(config: EvalConfig) -> EvalResult:
   """Pure programmatic eval entry."""
   onnx_path = resolve_onnx_path(str(config.onnx_path))
@@ -258,6 +301,39 @@ def run_eval(config: EvalConfig) -> EvalResult:
       "Policy hand-side mismatch: "
       f"sidecar records {policy_side!r}, but eval requested {config.hand_side!r}"
     )
+
+  print(f"Loading ONNX model: {onnx_path}")
+  session_options = ort.SessionOptions()
+  session_options.intra_op_num_threads = 2
+  session_options.inter_op_num_threads = 1
+  session = ort.InferenceSession(
+    str(onnx_path), sess_options=session_options, providers=["CPUExecutionProvider"]
+  )
+
+  inferred_hand = _infer_hand_from_metadata(train_config, session)
+  if (
+    config.hand is not None
+    and inferred_hand is not None
+    and config.hand != inferred_hand
+  ):
+    raise ValueError(
+      "Policy hand-generation mismatch: "
+      f"sidecar records {inferred_hand!r}, but eval requested {config.hand!r}"
+    )
+  hand = config.hand or inferred_hand or "hand1"
+  default_hold, default_delay = (13, 50) if hand == "hand2" else (5, 20)
+  success_hold_steps = (
+    config.success_hold_steps if config.success_hold_steps is not None else default_hold
+  )
+  goal_switch_delay = (
+    config.goal_switch_delay if config.goal_switch_delay is not None else default_delay
+  )
+  config = replace(
+    config,
+    hand=hand,
+    success_hold_steps=success_hold_steps,
+    goal_switch_delay=goal_switch_delay,
+  )
 
   cube_edge_m = (
     config.cube_edge_m
@@ -271,17 +347,10 @@ def run_eval(config: EvalConfig) -> EvalResult:
     sim_dt=sim_dt,
     ctrl_dt=ctrl_dt,
     cube_edge_m=cube_edge_m,
-    hand=config.hand,
+    hand=hand,
     hand_side=config.hand_side,
   )
 
-  print(f"Loading ONNX model: {onnx_path}")
-  session_options = ort.SessionOptions()
-  session_options.intra_op_num_threads = 2
-  session_options.inter_op_num_threads = 1
-  session = ort.InferenceSession(
-    str(onnx_path), sess_options=session_options, providers=["CPUExecutionProvider"]
-  )
   inputs = session.get_inputs()
   outputs = session.get_outputs()
   input_name = inputs[0].name
@@ -401,9 +470,9 @@ def run_eval(config: EvalConfig) -> EvalResult:
   last_result_str = ""
 
   display = EvalDisplay()
+  rng = np.random.default_rng(config.seed)
 
-  output_dir = _output_dir(config, onnx_path)
-  output_dir.mkdir(parents=True, exist_ok=True)
+  output_dir = _allocate_output_dir(config, onnx_path)
   motion_log_path = output_dir / "cube_motion_log.csv"
   motion_log = open(motion_log_path, "w")
   motion_log.write("time,trial,linvel,linacc,angvel,angacc\n")
@@ -461,9 +530,9 @@ def run_eval(config: EvalConfig) -> EvalResult:
         episode_step = 0
 
       current_cube_quat = scene.cube_quat
-      goal_q = random_quat_uniform()
+      goal_q = random_quat_uniform(rng)
       for _ in range(1000):
-        goal_q = random_quat_uniform()
+        goal_q = random_quat_uniform(rng)
         if quat_error_magnitude(goal_q, current_cube_quat) >= np.pi / 2:
           break
       set_goal_mocap(scene, goal_q)
@@ -692,7 +761,19 @@ def run_eval(config: EvalConfig) -> EvalResult:
     mean_min_ori_error_rad=mean_min_ori_error_rad,
     trials=trial_outcomes,
     train_config=train_config,
+    output_dir=output_dir,
   )
+
+
+def _parse_seed(value: str) -> int | None:
+  if value.strip().lower() == "none":
+    return None
+  try:
+    return int(value)
+  except ValueError:
+    raise argparse.ArgumentTypeError(
+      f"Invalid seed {value!r}; expected an integer or 'none'"
+    ) from None
 
 
 def _parse_cli_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -712,19 +793,19 @@ def _parse_cli_args(argv: list[str] | None = None) -> argparse.Namespace:
   parser.add_argument(
     "--success-hold-steps",
     type=int,
-    default=5,
+    default=None,
     help=(
       "Consecutive steps at goal to confirm success "
-      "(must match training InHandReorientCommandCfg.success_hold_steps)"
+      "(default: inferred from hand — 13 for hand2, 5 for hand1)"
     ),
   )
   parser.add_argument(
     "--goal-switch-delay",
     type=int,
-    default=20,
+    default=None,
     help=(
       "Steps in SUCCESS_WINDOW before goal switches "
-      "(must match training InHandReorientCommandCfg.goal_switch_delay)"
+      "(default: inferred from hand — 50 for hand2, 20 for hand1)"
     ),
   )
   parser.add_argument(
@@ -755,14 +836,18 @@ def _parse_cli_args(argv: list[str] | None = None) -> argparse.Namespace:
     default=None,
     help=(
       "Write structured JSON here and companion CSV/results in the same directory. "
-      "Without this option, companion files are written next to the ONNX model."
+      "Without this option, companion files are written to a temporary directory "
+      "under the system temp directory."
     ),
   )
   parser.add_argument(
     "--hand",
     choices=["hand1", "hand2"],
-    default="hand1",
-    help="Which hand to build the eval scene for (default: hand1).",
+    default=None,
+    help=(
+      "Which hand to build the eval scene for "
+      "(default: inferred from sidecar/ONNX metadata, else hand1)."
+    ),
   )
   parser.add_argument(
     "--hand-side",
@@ -780,6 +865,12 @@ def _parse_cli_args(argv: list[str] | None = None) -> argparse.Namespace:
       "When unset, falls back to train_config['history_len'] then 1. A wrong "
       "value fails loudly at the ONNX obs-size check."
     ),
+  )
+  parser.add_argument(
+    "--seed",
+    type=_parse_seed,
+    default=0,
+    help="Random seed for goal sampling (integer or 'none'; default: 0).",
   )
   args = parser.parse_args(argv)
   if args.json_output is not None and args.json_output.name in {
@@ -810,6 +901,7 @@ def _config_from_args(args: argparse.Namespace) -> EvalConfig:
     hand=args.hand,
     hand_side=args.hand_side,
     history_len=args.history_len,
+    seed=args.seed,
   )
 
 
@@ -859,7 +951,9 @@ def _print_terminal_summary(result: EvalResult) -> None:
 
   print(f"{'=' * 60}")
 
-  motion_log_path = _output_dir(cfg, result.onnx_path_resolved) / "cube_motion_log.csv"
+  motion_log_path = (
+    result.output_dir or _output_dir(cfg, result.onnx_path_resolved)
+  ) / "cube_motion_log.csv"
   try:
     import csv
 

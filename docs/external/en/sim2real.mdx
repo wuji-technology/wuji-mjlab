@@ -8,7 +8,7 @@ The deploy bridge runs the exported ONNX policy on a real WUJI Hand. A vision mo
 This page assumes the rig is already built and calibrated. If not, start with [Hardware Setup](../hardware).
 
 <Callout type="info">
-  You don't need to train to deploy. Download the pretrained `policy.onnx` and `config.json` from [Releases](https://github.com/wuji-technology/wuji-mjlab/releases/latest) and pass the `policy.onnx` path as `--ckpt`. The released policy is what produces the demo.
+  You don't need to train to deploy. Download the pretrained `policy.onnx` and `config.json` from [Releases](https://github.com/wuji-technology/wuji-mjlab/releases/latest) and pass the `policy.onnx` path as `--ckpt`. The released policy is what produces the demo. Looking for the PenSpin deployment pipeline? See the [PenSpin Deploy Guide](https://github.com/wuji-technology/wuji-mjlab/blob/main/src/wuji_mjlab/tasks/pen_spin/docs/deploy.md).
 </Callout>
 
 ## Pipeline
@@ -30,7 +30,7 @@ This page assumes the rig is already built and calibrated. If not, start with [H
 
 `play-real` builds each observation with `ObsAssembler` from joint state (read through the hand driver) and the cube pose (received over ZMQ from the observer), and writes the joint targets through the driver. `--gen` selects `WujiHand1Driver` or `WujiHand2Driver`, both implementations of `HandDriverBase`.
 
-The ONNX policy loads through a loader that reads the sidecar JSON for control-mode parameters (`action_scale`, `ema_alpha`, `warmup_time_s`, `control_mode`, `history_len`, `ctrl_dt`) captured at export time. This keeps deploy inference identical to the sim policy that produced the ONNX.
+The ONNX policy loads through a loader that reads the sidecar JSON for control-mode parameters (`action_scale`, `ema_alpha`, `warmup_time_s`, `control_mode`, `history_len`, `ctrl_dt`) captured at export time; the exporter also records simulation metadata such as `sim_dt` for reference (not read by the deploy loader). This keeps deploy inference identical to the sim policy that produced the ONNX.
 
 ## Run the Closed Loop
 
@@ -43,9 +43,12 @@ pixi run -e reorient-deploy home -- --hand right --ckpt <path-to.onnx>
 pixi run -e reorient-deploy vision
 # Terminal 3 — closed-loop control, stays running
 pixi run -e reorient-deploy play-real -- --hand right --ckpt <path-to.onnx>
+
+# Optional — camera-free & hardware-free smoke check (requires --mock)
+pixi run -e reorient-deploy play-real -- --hand right --mock --mock-cube --ckpt <path-to.onnx>
 ```
 
-WUJI Hand 2 runs only in MIT_V2 and needs firmware 3.1.0 or later on the main controller and joints ([upgrade guide](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade)). `home` and `play-real` read the per-joint gains and torque limits from the `config.json` beside the ONNX policy, write them to the hand, read them back and power the hand only when every value matches. A WUJI Hand 2 policy whose `config.json` lacks `kp_nm_per_rad`, `kd_nm_s_per_rad` or `torque_limit_nm` is rejected; use a policy from this release's asset bundle, or train and export your own with this release's code.
+WUJI Hand 2 runs only in MIT_V2 and requires firmware 3.1.0+ (minimum) and recommends upgrading to 3.3.1 (`3.3.0+`) on the main controller and joints ([upgrade guide](https://docs.wuji.tech/docs/en/wuji-hand-upgrader/latest/upgrade)). `home` and `play-real` read the per-joint gains and torque limits from the `config.json` beside the ONNX policy, write them to the hand, read them back and power the hand only when every value matches. A WUJI Hand 2 policy whose `config.json` lacks `kp_nm_per_rad`, `kd_nm_s_per_rad` or `torque_limit_nm` is rejected; use a policy from this release's asset bundle, or train and export your own with this release's code.
 
 ## Pose-Estimation Tuning
 
@@ -66,7 +69,7 @@ Tuning by symptom:
 
 ## End-to-End Smoke Test
 
-Walk these five checkpoints in order. If any fails, jump back to the indicated setup section before continuing. For WUJI Hand 1, add `--gen 1` to the `home`, `render` and `play-real` commands, and run `home` without `--ckpt`.
+Walk these five checkpoints in order. If any fails, jump back to the indicated setup section before continuing. For WUJI Hand 1, first run `git submodule update --init src/wuji_mjlab/assets/robots/wuji-description`, then add `--gen 1` to the `home`, `render` and `play-real` commands, and run `home` without `--ckpt`.
 
 ### Step 1 — Home the Hand
 

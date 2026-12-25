@@ -1,11 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Wuji Technology Co., Ltd.
-"""Identified WUJI Hand 2 actuator and joint parameters used by pen-spin.
-
-These values are the identified calibration for the right WUJI Hand 2 hand.  They
-are applied to the shared MJCF at load time so the published Hand 2 geometry
-remains reusable by other tasks.
-"""
+"""Pen-spin task overrides (actuator gains, firmware torque limits, and collision capsules) for WUJI Hand 2."""
 
 from __future__ import annotations
 
@@ -17,7 +12,14 @@ import mujoco
 from mjlab.entity import EntityCfg
 from mjlab.utils.spec_config import GeomCfg
 
+from wuji_mjlab.assets.objects.wuji_hand2_jig import attach_hand2_jig_table
 from wuji_mjlab.assets.robots.wuji_hand2 import get_wuji_hand2_cfg
+from wuji_mjlab.assets.robots.wuji_hand2.description import (
+  HAND2_FIRMWARE_TORQUE_LIMITS_NM,
+  HAND2_HARDWARE_CONAFFINITY,
+  HAND2_HARDWARE_CONTYPE,
+  apply_hand2_torque_limits,
+)
 from wuji_mjlab.assets.robots.wuji_hand2.palm_hull import merge_hand2_palm_cover_hull
 
 RIGHT_FINGER_JOINT_NAMES = tuple(
@@ -261,13 +263,9 @@ class ActuatorCalibration:
   kp: float
   kv: float
   torque_limit: float
-  damping: float
-  frictionloss: float
-  armature: float
 
 
-# Identified joint stiffness (N*m/rad), damping (N*m*s/rad) and actuator torque
-# limits (N*m), finger-major.
+# Actuator PD gains (kp N*m/rad, kv N*m*s/rad) and firmware torque limits (N*m), finger-major.
 PEN_SPIN_HAND2_KP = (
   2.371753179944003,
   2.032849376910418,
@@ -312,117 +310,8 @@ PEN_SPIN_HAND2_KV = (
   0.01065645065940346,
   0.01065645065940346,
 )
-PEN_SPIN_HAND2_TORQUE_LIMIT = (
-  0.6204000000000001,
-  0.53175,
-  0.3324,
-  0.19934999999999997,
-  0.6204000000000001,
-  0.25095,
-  0.25095,
-  0.25095,
-  0.6204000000000001,
-  0.25095,
-  0.25095,
-  0.25095,
-  0.6204000000000001,
-  0.25095,
-  0.25095,
-  0.25095,
-  0.66915,
-  0.16725,
-  0.16725,
-  0.16725,
-)
-# Per-joint torque caps of the pen-spin baseline hand model. Keep these separate
-# from the identified actuator limits: XmlActuator effort DR scales only the latter.
-PEN_SPIN_BASELINE_JOINT_TORQUE_LIMITS = {
-  "right_finger1_joint1": 1.02,
-  "right_finger1_joint2": 0.83,
-  "right_finger1_joint3": 0.35,
-  "right_finger1_joint4": 0.21,
-  "right_finger2_joint1": 1.05,
-  "right_finger2_joint2": 0.38,
-  "right_finger2_joint3": 0.31,
-  "right_finger2_joint4": 0.30,
-  "right_finger3_joint1": 1.06,
-  "right_finger3_joint2": 0.39,
-  "right_finger3_joint3": 0.32,
-  "right_finger3_joint4": 0.29,
-  "right_finger4_joint1": 1.02,
-  "right_finger4_joint2": 0.41,
-  "right_finger4_joint3": 0.28,
-  "right_finger4_joint4": 0.30,
-  "right_finger5_joint1": 0.87,
-  "right_finger5_joint2": 0.36,
-  "right_finger5_joint3": 0.28,
-  "right_finger5_joint4": 0.30,
-}
-PEN_SPIN_HAND2_ARMATURE = (
-  1.457162e-4,
-  1.366389e-4,
-  1.273553e-4,
-  8.768902e-5,
-  1.130474e-4,
-  5.127161e-5,
-  4.843783e-5,
-  7.906193e-5,
-  2.011048e-4,
-  7.106655e-5,
-  6.054746e-5,
-  5.659272e-5,
-  1.393897e-4,
-  3.544108e-5,
-  5.233974e-5,
-  6.047948e-5,
-  9.706259e-5,
-  3.826054e-5,
-  4.664456e-5,
-  4.743778e-5,
-)
-PEN_SPIN_HAND2_DAMPING = (
-  0.0026915050,
-  0.0042812198,
-  0.0014135711,
-  0.0005131806,
-  0.0010510923,
-  0.0,
-  0.0010302809,
-  0.0000663526,
-  0.0021587672,
-  0.0008842859,
-  0.0012610488,
-  0.0001128493,
-  0.0014506542,
-  0.0,
-  0.0007149635,
-  0.0,
-  0.0,
-  0.0,
-  0.0016246495,
-  0.0,
-)
-PEN_SPIN_HAND2_FRICTIONLOSS = (
-  0.0367355430,
-  0.0342266392,
-  0.0187921182,
-  0.0122545518,
-  0.0377084683,
-  0.0177932607,
-  0.0297927367,
-  0.0161822467,
-  0.0355644840,
-  0.0240616629,
-  0.0127755677,
-  0.0109169800,
-  0.0528257763,
-  0.0266927477,
-  0.0148677454,
-  0.0215947297,
-  0.0338251954,
-  0.0261331247,
-  0.0142008972,
-  0.0129471168,
+PEN_SPIN_HAND2_TORQUE_LIMIT = tuple(
+  HAND2_FIRMWARE_TORQUE_LIMITS_NM[name] for name in RIGHT_FINGER_JOINT_NAMES
 )
 
 
@@ -436,16 +325,13 @@ def get_calibration(joint_names: tuple[str, ...]) -> dict[str, ActuatorCalibrati
       PEN_SPIN_HAND2_KP[i],
       PEN_SPIN_HAND2_KV[i],
       PEN_SPIN_HAND2_TORQUE_LIMIT[i],
-      PEN_SPIN_HAND2_DAMPING[i],
-      PEN_SPIN_HAND2_FRICTIONLOSS[i],
-      PEN_SPIN_HAND2_ARMATURE[i],
     )
     for i, name in enumerate(joint_names)
   }
 
 
 def apply_hand2_identified(spec_fn) -> mujoco.MjSpec:
-  """Load the shared MJCF with pen-spin's identified WUJI Hand 2 parameters."""
+  """Load the shared MJCF with pen-spin's WUJI Hand 2 actuator gains and torque limits."""
   spec = spec_fn()
   calibration = get_calibration(tuple(actuator.target for actuator in spec.actuators))
   for actuator in spec.actuators:
@@ -453,15 +339,9 @@ def apply_hand2_identified(spec_fn) -> mujoco.MjSpec:
     actuator.gainprm[0] = params.kp
     actuator.biasprm[1] = -params.kp
     actuator.biasprm[2] = -params.kv
-    actuator.forcerange = (-params.torque_limit, params.torque_limit)
-    joint = spec.joint(actuator.target)
-    joint_limit = PEN_SPIN_BASELINE_JOINT_TORQUE_LIMITS[actuator.target]
-    joint.actfrcrange = (-joint_limit, joint_limit)
-    joint.actfrclimited = mujoco.mjtLimited.mjLIMITED_TRUE
-    joint.damping[0] = params.damping
-    joint.frictionloss = params.frictionloss
-    joint.armature = params.armature
-  return spec
+  return apply_hand2_torque_limits(
+    spec, {name: params.torque_limit for name, params in calibration.items()}
+  )
 
 
 def apply_hand2_pen_spin_collision_overlay(spec: mujoco.MjSpec) -> mujoco.MjSpec:
@@ -483,8 +363,8 @@ def apply_hand2_pen_spin_collision_overlay(spec: mujoco.MjSpec) -> mujoco.MjSpec
       type=mujoco.mjtGeom.mjGEOM_CAPSULE,
       fromto=fromto,
       size=(radius, 0.0, 0.0),
-      contype=int(enabled),
-      conaffinity=int(enabled),
+      contype=HAND2_HARDWARE_CONTYPE if enabled else 0,
+      conaffinity=HAND2_HARDWARE_CONAFFINITY if enabled else 0,
       group=3,
       density=0,
     )
@@ -494,15 +374,16 @@ def apply_hand2_pen_spin_collision_overlay(spec: mujoco.MjSpec) -> mujoco.MjSpec
 def get_hand2_pen_spin_spec(
   base_spec_fn: Callable[[], mujoco.MjSpec],
 ) -> mujoco.MjSpec:
-  """Load hand2 with PenSpin calibration, the Cube-style capsules and the palm hull."""
+  """Load WUJI Hand 2 with pen-spin gains, torque limits, finger capsules, palm hull, and jig collider."""
   spec = apply_hand2_identified(base_spec_fn)
   spec = apply_hand2_pen_spin_collision_overlay(spec)
-  return merge_hand2_palm_cover_hull(spec)
+  spec = merge_hand2_palm_cover_hull(spec)
+  return attach_hand2_jig_table(spec, "right", enable_collision=True)
 
 
 def get_pen_spin_hand2_cfg() -> EntityCfg:
   """The right WUJI Hand 2 glove on its fixed pen mount, with torsional friction."""
-  cfg = get_wuji_hand2_cfg("right", root="palm")
+  cfg = get_wuji_hand2_cfg("right", root="palm", strip_mount_collision=False)
   cfg.spec_fn = partial(get_hand2_pen_spin_spec, cfg.spec_fn)
   cfg.init_state = PEN_SPIN_HAND2_ROBOT_INIT_STATE
   cfg.geoms = (

@@ -4,9 +4,8 @@
 
 Two implementations behind one surface — the real WUJI Hand 2 over wuji_sdk, and a
 perfect-actuator stub for ``--no-hardware`` whose reported position echoes the
-last commanded target (so a sim run's finite-diff velocity reflects exactly what
-the policy asked for). The stub lives here, next to the thing it stands in for,
-rather than in the deploy entry script.
+last commanded target and whose reported joint velocity is zero. The stub lives
+here, next to the thing it stands in for, rather than in the deploy entry script.
 
 The clamp is the last thing between a policy and a physical finger, so it is a
 plain function: ``clamp_to_limits`` is called by the loop and by the equivalence
@@ -51,6 +50,9 @@ class StubController:
     def get_joint_actual_position(self) -> np.ndarray:
         return self._target.copy()
 
+    def get_joint_actual_velocity(self) -> np.ndarray:
+        return np.zeros((5, 4), dtype=np.float64)
+
     def set_joint_target_position(self, value_array) -> None:
         self._target = np.asarray(value_array, dtype=np.float64).reshape(5, 4).copy()
 
@@ -77,6 +79,9 @@ class StubHand:
 
     def read_joint_actual_position(self) -> np.ndarray:
         return self._ctrl.get_joint_actual_position()
+
+    def read_joint_actual_velocity(self) -> np.ndarray:
+        return self._ctrl.get_joint_actual_velocity()
 
     def read_joint_upper_limit(self) -> np.ndarray:
         return self._upper.copy()
